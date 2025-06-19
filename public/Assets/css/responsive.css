@@ -1,0 +1,93 @@
+@supports(-moz-appearance:none) {
+   /* CSS code */
+}
+
+@media only screen and (max-width: 1400px){
+    .sidebar{
+        width: 200px;
+        padding: 0px;
+    }
+    
+    .sidebar:not(.hide) ~ .main-content{
+        margin-left: 200px;
+    }
+    
+    .sidebar .logo-des{
+        width: 70%;
+    }
+    
+    ::-webkit-scrollbar{
+        width: 7px;
+    }
+    
+    ::-webkit-scrollbar-thumb{
+        background: #63B6B7;
+        border-radius: 10px;
+    }
+    
+    ::-webkit-scrollbar-track {
+        border-radius: 10px;
+    }
+
+    
+    .sidebar .main-sidebar .list-item {
+        display: flex;
+        color: #ffffff;
+        flex-direction: row;
+        align-items: center;
+        padding: 11px 23px;
+        border-radius: 14px;
+        -webkit-border-radius: 14px;
+        -moz-border-radius: 14px;
+        -ms-border-radius: 14px;
+        -o-border-radius: 14px;
+        height: 45px;
+        box-sizing: border-box;
+        margin-top: 10px;
+        cursor: pointer;
+    }
+    
+    .sidebar .main-sidebar .list-item:hover{
+        color: white;
+        background: #d0e9e9;
+        transition: all ease-in 0.5s;
+        -webkit-transition: all ease-in 0.5s;
+        -moz-transition: all ease-in 0.5s;
+        -ms-transition: all ease-in 0.5s;
+        -o-transition: all ease-in 0.5s;
+    }
+    
+    .sidebar .main-sidebar .list-item.dashboard{
+        margin-top: 15px;
+    }
+    
+    
+    .main-isi img {
+        width: 30px;
+        height: 30px;
+    }
+    
+    .card .isi .main-isi{
+        gap: 20px;    
+    }
+    
+    .card .isi .main-isi p.text {
+        font-size: 24px;
+        font-weight: 700;
+        color: white;
+        margin-top: 0px;
+    }
+    
+    .header-display{
+        font-size: 14px;
+    }
+    
+    .report-entry-block .report-body-item-row .report-body-item-nama-barang{
+       width: calc(100% - 910px);
+    }
+    
+    .report-entry-block .report-body-item-row .report-body-item-price{
+        margin-right: 5px;
+    }
+
+}

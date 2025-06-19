@@ -1,0 +1,193 @@
+
+/* pop change pass style */
+
+.pop-pass-blackout{
+	/* display:none; */
+	position: fixed;
+	background: rgba(0,0,0,0.6);
+	top: 0px;
+	bottom: 0px;
+	right: 0px;
+	left: 0px;
+	z-index: 3000;
+	text-align: center;
+}
+
+.pop-pass-blackout .pop-pass-form-container{
+	padding: 20px;
+	background: white;
+	border-radius: 20px;
+	width: 360px;
+	margin: 20vh calc(calc(100% - 360px)/2);
+}
+
+.pop-pass-form-container .pop-pass-form-header{
+	position: relative;
+}
+
+.pop-pass-form-container .pop-pass-form-header h4{
+	font-size: 1.4rem;
+}
+
+.pop-pass-form-container .pop-pass-form-header .pop-pass-form-close{
+	position: absolute;
+	font-weight: bold;
+	width: 20px;
+	height: 20px;
+	right: 5px;
+	top: 0px;
+	cursor: pointer;
+	border: 1px solid transparent;
+}
+
+.pop-pass-form-container .pop-pass-form-header .pop-pass-form-close:hover{
+	border: 1px solid black;
+	border-radius: 5px;
+}
+
+
+.pop-pass-form-container .pop-pass-form-content{
+	margin-top: 20px;
+}
+
+.pop-pass-form-container .pop-pass-form-content .pop-pass-form-field{
+	
+}
+
+.pop-pass-form-container .pop-pass-form-content .pop-pass-form-field .form-label{
+	margin-bottom: 5px;
+	font-size: 15px;
+	color: #313131;
+}
+
+.pop-pass-form-container .pop-pass-form-content .pop-pass-form-field .form-input{
+	width: 100%;
+}
+
+.pop-pass-form-container .pop-pass-form-content .pop-pass-form-field .form-input input{
+	width: 100%;
+	border-radius: 5px;
+	font-size: 15px;
+	border: 1px solid #aeaeae;
+	margin-bottom: 10px;
+	padding: 4px;
+}
+
+.pop-pass-form-container .pop-pass-form-content .pop-pass-error{
+	color: red;
+	font-size: 14px;
+	margin-top: 5px;
+	margin-bottom: 5px;
+}
+
+.pop-pass-form-container .pop-pass-form-footer{
+	display:flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	margin-top: 20px;
+}
+
+.pop-pass-form-container .pop-pass-form-footer .btn-save-pass{
+	padding: 7px;
+    border-radius: 7px;
+    width: 119px;
+    height: 33px;
+    box-sizing: border-box;
+    color: white;
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+	background: linear-gradient(90deg, #80BFB0 0%, #AAD3B6 100%);
+}
+
+.pop-pass-form-container .pop-pass-form-footer .btn-cancel-pass{
+	padding: 7px;
+    border-radius: 7px;
+    width: 119px;
+    height: 33px;
+    box-sizing: border-box;
+    color: white;
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+	 background: #D35555;
+}
+
+
+.dropdown-list-profile {
+    width: 188px;
+}
+
+.jenis-refund-select-box-dropper-list .jenis-refund-select-box-dropper-item:hover {
+    cursor:pointer;
+    background: #0c9997;
+    color: white;
+}
+
+.nominal-modal{
+    width: calc(100% - 50px);
+    height: 30px;
+    border: 1px solid #62626291;
+    border-radius: 6px;
+    padding-left: 15px;
+}
+
+.update-row{
+    background: linear-gradient(90deg, #80BFB0 0%, #AAD3B6 100%);
+    padding: 7px;
+    border-radius: 7px;
+    width: 119px;
+    height: 33px;
+    box-sizing: border-box;
+    color: white;
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+}
+
+.down-to-excell{
+    background: linear-gradient(90deg, #80BFB0 0%, #AAD3B6 100%);
+    padding: 7px;
+    border-radius: 7px;
+    width: unset;
+    box-sizing: border-box;
+    color: white;
+    text-align: center;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.header-total-counter{
+    display: inline-block;
+    float:right;
+    max-width: 290pt;
+    font-weight: bold;
+    font-size: 12pt;
+}
+.header-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.header-filter select {
+    border: 1px solid #6c6c6ca6;
+    height: 30px;
+    padding: 0px 10px;
+    width: 168px;
+    border-radius: 7px;
+}
+.filter-action {
+    margin: 10px 0px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: start;
+}
+.filter-action .submit-report {
+    padding: 7px;
+    border-radius: 7px;
+    color: white;
+    background: #89c3b1;
+    cursor: pointer;
+    font-size: 14px;
+}

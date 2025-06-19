@@ -1,0 +1,175 @@
+@extends('layoute.latoute')
+@section('content')
+<div class="content-dashboard">
+    <div class="header-content">
+		<p class="text-tittle">
+			Laporan Tagihan Pembelian
+		</p>
+    </div>
+    {{--  card-content  --}}
+    <div class="card-content-display">
+        <div class="header-display">
+
+            <div class="button-section-display">
+
+                <form class="date_search" >
+                    <span> Periode : </span>
+                    <div class="tanggal">
+                        <input type="text" name="date" id="date">
+                    </div>
+                </form>
+				
+				<form class="filter_search">
+				    
+				    
+					<div class="filter-search-field">
+
+					</div>
+					@if(isset($group))
+					<div class="filter-search-field">
+					    <span> Group : </span>
+					    <select name="group" style="width:240px">
+							<option value="0" @if($group == 0) selected @endif>---Semua Group---</option>
+							@foreach($groupList as $gr)
+						    <option value="{{$gr->id}}" @if($group == $gr->id) selected @endif>{{$gr->nama_toko}}</option>
+						    @endforeach
+						</select>
+					</div>
+					@endif
+					<button type="submit">Cari</button>
+				</form>
+            </div>
+        </div>
+            <div class="table-data">
+                @php 
+                    $no=1;
+                    $transaction = 0;
+                @endphp
+                <table id="data-table" class="report">
+                    <thead>
+                       <tr class="header-table">
+                            <th class="header-row" style="width:200px;">No Invoice</th>
+                            <th class="header-row" style="width:200px;">Tanggal</th>
+                            <th class="header-row" style="">Supplier </th>
+                            @if(isset($group))
+                                @if($group == 0)
+                                    <th class="header-row" style="width:200px;">Group </th>
+                                @endif
+                            @endif
+                            <th class="header-row" style="width:200px;">Nominal </th>
+                       </tr>
+				    </thead>
+				    <tbody>
+				       @foreach($listPenjualan as $li)
+				            @php
+				                $nominal = $li->sisaPembayaran();
+				                $transaction = $transaction + $nominal;
+				            @endphp
+				            <tr class="body-table">
+				                <td class="body-row">{{$li->no_faktur}}</td>
+				                <td class="body-row">{{ \Carbon\Carbon::parse($li->tanggal)->isoFormat('DD-MM-YYYY')}}</td>
+				                <td class="body-row">@if(isset($li->suplier)){{$li->suplier->nama_supplier}}@else Data Supplier di hapus - {{$li->fid_supplier}} @endif</td>
+				                @if(isset($group))
+                                    @if($group == 0)
+                                        <th class="body-row" style="width:200px">{{$li->groupToko->nama_toko}} </th>
+                                    @endif
+                                @endif
+				                <td class="body-row right-al">{{ number_format( $nominal , 0, ',','.') }}</td>
+				            </tr>
+				       @endforeach
+				    </tbody>
+				    <tfoot>
+				        <tr class="body-table">
+				            @if(isset($group))
+                                @if($group == 0)
+                                <th class="right-al body-row" colspan=4>Total : </td>
+                                @else
+                                <th class="right-al body-row" colspan=3>Total : </td>
+                                @endif
+                            @else
+    				        <th class="right-al body-row" colspan=3>Total : </td>
+    				        @endif   
+    				       
+    				        <th class="right-al body-row">{{ number_format( $transaction , 0, ',','.') }}</td>
+				        </tr>
+				    </tfoot>    
+                </table>
+            </div>
+    </div>
+</div>
+@stop
+@section('script')
+<script>
+	@if(request()->has('date'))
+		
+		$('#date').daterangepicker({
+			locale: {
+				format: 'YYYY-MM-DD',
+				separator: " / "
+			},
+			startDate: '{{$startDate}}',
+			endDate: '{{$endDate}}'
+		});
+
+	@else
+		var DateTime = luxon.DateTime;
+		var dt = DateTime.now();
+		var current = dt.toFormat('yyyy-MM-dd');
+	    $('.date_search #date').val(current);
+	    
+    	$('#date').daterangepicker({
+			locale: {
+				format: 'YYYY-MM-DD',
+				separator: " / "
+			},
+			startDate: '{{$startDate}}',
+			endDate: '{{$endDate}}'
+		});
+
+	@endif
+	
+	
+	$(()=>{
+		$('.date_search').on('click', 'button', function(e){
+			e.preventDefault();
+			filterReport();
+		})
+		
+		$('.filter_search').on('click', 'button', function(e){
+			e.preventDefault();
+			filterReport();
+		})
+	})
+	
+	function filterReport(){
+		var dateFilter = $('.date_search #date').val();
+		var paymentFilter = $('.filter_search select[name="customer"]').val();
+		@if(isset($group))
+		var group = $('.filter_search select[name="group"]').val();
+		@endif
+		var url = "{{route('report.tagihan-pembelian')}}";
+		
+		if(dateFilter){
+		    dateFilter = dateFilter.split(' / ');
+			url = url+'?startDate='+dateFilter[0]+'&endDate='+dateFilter[1];
+		}
+		if(paymentFilter > 0){
+			if(url.indexOf('?') !== -1){
+				url = url+'&cust='+paymentFilter;
+			}else{
+				url = url+'?cust='+paymentFilter;
+			}
+		}
+		@if(isset($group))
+		   	if(url.indexOf('?') !== -1){
+				url = url+'&group='+group;
+			}else{
+				url = url+'?group='+group;
+			}
+		@endif
+		window.location = url;
+		
+	}
+
+</script>
+@stop

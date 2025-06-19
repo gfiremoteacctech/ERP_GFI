@@ -1,0 +1,1 @@
+/usr/local/bin/php /home/gfij2627/new-gfi/erp/artisan check:priceLog >> /dev/null 2>&1
