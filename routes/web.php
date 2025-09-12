@@ -188,6 +188,7 @@ Route::group(['middleware' => ['logincek']], function(){
     Route::get('/search-product', [salesController::class,'searchProduct'])->name('search.product');
     Route::post('/update-harga-beli', [ProductController::class, 'updateHargaBeli'])->name('product.update.harga-beli');
     Route::post('/send-message-whatsapp', [ProductController::class, 'sendMessage'])->name('send-message-whatsapp');
+    Route::get('/status-connection-whatsapp', [ProductController::class, 'status'])->name('status_connection');
 
     // Varian Product
     Route::post('/update-variaan', [ProductController::class, 'update_Varian'])->name('post-varian');
@@ -322,6 +323,7 @@ Route::group(['middleware' => ['logincek']], function(){
     Route::get('/daftar-verifikasi-pelunasan', [FinanceController::class, 'daftarPelunasan'])->name('daftar.verifikasi.pelunasan');
     Route::get('/edit-pelunasan', [FinanceController::class, 'getDataPembayaran'])->name('edit.pembayaran');
     Route::post('/update-verifikasi-pelunasan', [FinanceController::class, 'updateAndVerifikasi'])->name('update.verif.pembayaran');
+    Route::post('/deleted-payment',[FinanceController::class, 'DeletedPembayaran'])->name('delete.payment');
 
     //tools
     Route::get('/sort-customer-per-group', [CustomerController::class,'sortCustomerPerGroup'])->name('dev.tools.cust-sort');

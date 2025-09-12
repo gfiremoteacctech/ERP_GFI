@@ -18,23 +18,20 @@ use App\Models\DetailPembelian;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Imports\ImportProduct;
 use GuzzleHttp\Client ;
-use App\Services\ZenzivaService;
+// use App\Services\ZenzivaService;
 use App\Models\DetailPengiriman;
 use App\Models\List_Item_Pengiriman;
 use Illuminate\Support\Facades\Log;
-
-
+use App\Services\WhatsAppServices;
 class ProductController extends Controller
 {
-    protected $client;
-    protected $userKey;
-    protected $passKey;
+    protected $whatsApp;
+    // protected $userKey;
+    // protected $passKey;
 
-    public function __construct()
+    public function __construct( WhatsAppServices $whatsApp)
     {
-        $this->client = new Client();
-        $this->userKey = env('ZENZIVA_USERKEY','98921a34664e');
-        $this->passKey = env('ZENZIVA_PASSKEY','5d2ac9f0747cd1d5b3bbb06d');
+        $this->whatsApp = $whatsApp;
         $this->middleware('logincek');
     }
 
@@ -194,6 +191,16 @@ class ProductController extends Controller
         ]);
     }
 
+    public function status()
+    {
+        try {
+            $status = $this->whatsapp->getStatus();
+            return response()->json($status);
+        } catch (\Exception $e) {
+            return response()->json(['error' => $e->getMessage()], 500);
+        }
+    }
+
     public function sendMessage(Request $request)
     {
         try{
@@ -204,45 +211,28 @@ class ProductController extends Controller
             $group = GroupToko::where('id', $user_group)->first();
             $to = $request->nomer;
 
+            
+
             $message = "Permintaan Approval Product Baru ERP";
             $message .= "Nama Barang: {$request->name}\n";
             $message .= "Group : {$group->nama_toko} - {$user->nama}\n";
 
+
+            $result = $this->whatsApp->sendMessage(
+                $to,
+                $message
+            );
+
             // Debug pesan yang dikirim
-            Log::info("Pesan yang dikirim: " . $message);
-
-            Log::info("Payload ke Zenziva", [
-                'userkey' => $this->userKey,
-                'passkey' => $this->passKey,
-                'to' => $to,
-                'message' => $message
+             Log::info('WhatsApp send request received', [
+                'number' => $to,
+                'message_length' => strlen($message)
             ]);
-
-            $payload = [
-                'userkey' => $this->userKey,
-                'passkey' => $this->passKey,
-                'to' => $to,
-                'message' => $message
-            ];
-                Log::info("Payload JSON ke Zenziva:", $payload);
-            $response = $this->client->post('https://console.zenziva.net/wareguler/api/sendWA/', [
-                'headers' => [
-                    'Content-Type' => 'application/json',
-                    'Accept' => 'application/json',
-                ],
-                'body' => json_encode($payload)
-            ]);
-
-            $result = json_decode($response->getBody(), true);
-
-            // Debug response dari Zenziva
-            Log::info("Response Zenziva: ", $result);
-
             return response()->json([
-                'success' => 'Permintaan barang berhasil dibuat dan pesan terkirim.',
-                'data' => $message,
-                'response' => $result
-            ], 200);
+                    'success' => true,
+                    'message' => 'Pesan berhasil dikirim',
+                    'data' => $result
+                ]);
         }catch(\Exception $e){
             return response()->json(['error' => $e->getMessage()], 500);
         }

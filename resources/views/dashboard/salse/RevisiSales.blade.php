@@ -570,6 +570,8 @@
         dateCustom()
 
          // custom date
+        const originalDate = '{{$Penjualan->tanggal}}';
+        
         $('#sales_date').daterangepicker({
                 singleDatePicker: true,
                 showDropdowns: true,
@@ -581,11 +583,18 @@
                     applyLabel: 'Apply',
                     cancelLabel: 'Cancel'
                 },
-                minDate: moment().subtract(30, 'days'), // Maksimal 3 hari ke belakang
+                minDate: moment().subtract(30, 'days'),
                 maxDate: moment().add(7,'days'),
         }, function(start, end, lebel){
             const inputVal = start.format('YYYY-MM-DD');
             const displayVal = start.locale('id').format('DD-MMMM-YYYY');
+            
+            if (inputVal !== originalDate && moment(inputVal).isBefore(moment().subtract(30, 'days'))) {
+                alert('Tanggal melebihi batas 30 hari ke belakang');
+                $('#sales_date').val(originalDate);
+                $('.tanggal .input-date-custom-sale .sales-date').text(moment(originalDate).locale('id').format('DD-MMMM-YYYY'));
+                return;
+            }
 
             $('#sales_date').val(inputVal);
             $('.tanggal .input-date-custom-sale .sales-date').text(displayVal);

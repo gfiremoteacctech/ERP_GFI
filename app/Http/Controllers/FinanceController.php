@@ -342,4 +342,36 @@ class FinanceController extends Controller
             $penjualan->update();
         }
     }
+
+
+    public function DeletedPembayaran(Request $request)
+    {
+        $admin = Auth()->user()->id;
+        $role = Auth()->user()->role_admin->nama_role;
+        DB::beginTransaction();
+        try{
+            $activity = new User_Log();
+            $activity->fid_user =  $admin;
+
+            if ($role == "Finance") {
+                $pembayaran = DetailPembayaran::where('id', $request->id_payment)->first();
+                $penjualan = Penjualan::where('id', $pembayaran->fid_penjualan)->first();
+                $pembayaran->deleted = 1;
+                $pembayaran->alasan_delete = $request->alasan_pembatalan;
+                $pembayaran->save();
+
+                $activity->log = "Menghapus pembayaran penjualan dengan invoice -" . $penjualan->no_faktur;
+                $activity->save();
+            }
+
+            DB::commit();
+            return response()->json([
+                'success' => 1,
+                'msg' => 'Pembayaran berhasil dihapus'
+            ],200);
+        }catch(\Exception $e){
+            return response()->json(['success' => 0, 'msg' => $e->getMessage()],500);
+        }
+       
+    }
 }

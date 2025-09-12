@@ -29,6 +29,12 @@
     color: #439a97;
     margin-left: 0.3rem;
 }
+.btn-warning{
+    background-color: rgb(234, 182, 28) !important;
+}
+.btn-danger{
+    background-color: rgb(228, 42, 42) !important;
+}
 
 /* alert */
 .alert.alert-error.alert-dismissible.fade.show {

@@ -52,1038 +52,438 @@ class salesController extends Controller
         $this->middleware('logincek');
     }
 
+    
+
     public function Sales(Request $request)
     {
         $admin = Auth()->user()->id;
-        $user = User::where('id', $admin)->with('role_admin')->whereHas('role_admin', function ($query) {
-            $query->where('nama_role', 'Marketing');
-        })
-            ->first();
-        $perPage = 2; // jumlah item data yang akan diambil setiap kali panggil
         $memberToko = GroupMember::where('fid_user', $admin)->first();
-        // $aprovSO = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->orderBy('updated_at', 'desc')->paginate(2);
-        $totalQuery = 0;
 
-        if ($memberToko) {
-            $metodeList = MetodePembayaran::where('fid_group', $memberToko->fid_group)->where('deleted', 0)->orWhere('fid_group', 0)->orderBy('id', 'DESC')->get();
-            $multiGroupList = GroupMember::where('fid_user', $admin)->get();
-            $role = Auth()->user()->role_admin->nama_role;
-
-            if ($role == "Finance" || count($multiGroupList) > 1) {
-                $listGroupFinance = GroupMember::where('fid_user', $admin)->get(['fid_group']);
-                $listGroup = GroupToko::whereIn('id', $listGroupFinance)->get();
-
-                $sales = Penjualan::whereIn('fid_group', $listGroupFinance)->where('approval', '1')->where('batal', '0');
-                $aprovSO = Penjualan::whereIn('fid_group', $listGroupFinance)->where('approval', '0')->where('batal', '1');
-                $SOCencel = Penjualan::whereIn('fid_group', $listGroupFinance)->where('batal', '1')->where('approval', '1');
-                $RevisiSO = PengajuanKoreksiPenjualan::whereIn('fid_group', $listGroupFinance)->get();
-
-                if ($request->has('periode') || $request->has('periode_appSo') || $request->has('periode_so_cencle')) {
-                    if ($request->has('periode')) $periode = $request->periode;
-                    if ($request->has('periode_appSo')) $periode = $request->periode_appSo;
-                    if ($request->has('periode_so_cencle')) $periode = $request->periode_so_cencle;
-
-                    $periode = explode(" / ", $periode);
-                    $startDate = $periode[0];
-                    $endDate = $periode[1];
-                } else {
-                    $startDate = \Carbon\Carbon::now()->startOfYear()->toDateString();
-                    $endDate = \Carbon\Carbon::now()->endOfYear()->toDateString();
-                    $request->periode || $request->periode_appSo ||  $request->periode_so_cencle = $startDate . " / " . $endDate;
-                }
-
-                $sales = $sales->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
-                $aprovSO = $aprovSO->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
-                $SOCencel = $SOCencel->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
-
-                if ($request->has('jenis_pembayaran')) {
-                    if ($request->jenis_pembayaran == 1) {
-                        $sales = $sales->where('status', 'Belum dibayar');
-                    }
-                    if ($request->jenis_pembayaran == 2) {
-                        $sales = $sales->where('status', 'Kurang bayar');
-                    }
-                    if ($request->jenis_pembayaran == 3) {
-                        $sales = $sales->where('status', 'Lunas ( Menunggu Verifikasi )');
-                    }
-                    if ($request->jenis_pembayaran == 4) {
-                        $sales = $sales->where('status', 'Lunas');
-                    }
-
-                    $aprovSO = $aprovSO->where('status', 'Belum dibayar');
-                    $SOCencel = $SOCencel->where('status', 'Belum dibayar');
-                }
-
-                if ($request->has('group_toko')) {
-                    if ($request->group_toko !== '0') {
-                        $sales = $sales->where('fid_group', $request->group_toko);
-                        $aprovSO = $aprovSO->where('fid_group', $request->group_toko);
-                        $SOCencel = $SOCencel->where('fid_group', $request->group_toko);
-
-                        if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle')) {
-                            $inCriteria = [];
-                            $custList = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                            $custList_app_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                            $custList_cencle = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                            // sales
-                            if (count($custList) > 0) {
-
-                                $salesBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
-                                foreach ($salesBasedOnCustomer as $cus) {
-                                    array_push($inCriteria, $cus->id);
-                                }
-                            }
-
-                            // Approve
-                            if (count($custList_app_so) > 0) {
-
-                                $AppvSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
-                                foreach ($AppvSoBasedOnCustomer as $cus) {
-                                    array_push($inCriteria, $cus->id);
-                                }
-                            }
-
-                            // Cencle
-                            if (count($custList_cencle) > 0) {
-
-                                $CancleSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle)->get();
-                                foreach ($CancleSoBasedOnCustomer as $cus) {
-                                    array_push($inCriteria, $cus->id);
-                                }
-                            }
-
-                            // Sales
-                            $salesBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                            foreach ($salesBasedOnKeterangan as $ket) {
-                                array_push($inCriteria, $ket->id);
-                            }
-
-                            $salesBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                            foreach ($salesBasedOnNoFak as $fak) {
-                                array_push($inCriteria, $fak->id);
-                            }
-
-                            $salesBasedOnJenis = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                            foreach ($salesBasedOnJenis as $jns) {
-                                array_push($inCriteria, $jns->id);
-                            }
-
-
-                            $productList = [];
-                            $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
-                            $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->where('fid_group', $request->group_toko)->get(['fid_barang']);
-                            foreach ($masterProduct as $mp) {
-                                array_push($productList, $mp->id);
-                            }
-                            foreach ($masterAlias as $ma) {
-                                array_push($productList, $ma->fid_barang);
-                            }
-
-
-                            $productList = array_unique($productList);
-
-                            $salesBasedOnProduct = DB::table('penjualan_detail')
-                                ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
-                                ->where('penjualan.fid_group', $request->group_toko)
-                                ->whereIn('penjualan_detail.fid_barang', $productList)
-                                ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
-                                ->get(['penjualan.id']);
-
-                            foreach ($salesBasedOnProduct as $sp) {
-                                array_push($inCriteria, $sp->fid_penjualan);
-                            }
-
-                            // approve
-
-                            $AppvSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                            foreach ($AppvSoBasedOnKeterangan as $ket) {
-                                array_push($inCriteria, $ket->id);
-                            }
-
-                            $AppvSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                            foreach ($AppvSoBasedOnNoFak as $fak) {
-                                array_push($inCriteria, $fak->id);
-                            }
-
-                            // Cencle
-                            $CencleSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-                            foreach ($CencleSoBasedOnKeterangan as $ket) {
-                                array_push($inCriteria, $ket->id);
-                            }
-
-                            $CencleSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-                            foreach ($CencleSoBasedOnNoFak as $fak) {
-                                array_push($inCriteria, $fak->id);
-                            }
-
-
-
-
-                            $inCriteria = array_unique($inCriteria);
-                            $sales = $sales->whereIn('id', $inCriteria);
-                            $aprovSO = $aprovSO->whereIn('id', $inCriteria);
-                            $SOCencel = $SOCencel->whereIn('id', $inCriteria);
-                        }
-                    } else {
-                        if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle')) {
-                            $inCriteria = [];
-                            $custList = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                            $custList_app_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                            $custList_cencle = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                            // sales
-                            if (count($custList) > 0) {
-                                $salesBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
-                                foreach ($salesBasedOnCustomer as $cus) {
-                                    array_push($inCriteria, $cus->id);
-                                }
-                            }
-                            // Approve
-                            if (count($custList_app_so) > 0) {
-                                $AppvSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
-                                foreach ($AppvSoBasedOnCustomer as $cus) {
-                                    array_push($inCriteria, $cus->id);
-                                }
-                            }
-
-                            // Cencle
-
-                            if (count($custList_cencle) > 0) {
-                                $CencleSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle)->get();
-                                foreach ($CencleSoBasedOnCustomer as $cus) {
-                                    array_push($inCriteria, $cus->id);
-                                }
-                            }
-
-                            // sales
-
-                            $salesBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                            foreach ($salesBasedOnKeterangan as $ket) {
-                                array_push($inCriteria, $ket->id);
-                            }
-
-                            $salesBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                            foreach ($salesBasedOnNoFak as $fak) {
-                                array_push($inCriteria, $fak->id);
-                            }
-
-                            $salesBasedOnJenis = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                            foreach ($salesBasedOnJenis as $jns) {
-                                array_push($inCriteria, $jns->id);
-                            }
-
-                            $productList = [];
-                            $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
-                            $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->whereIn('fid_group', $listGroupFinance)->get(['fid_barang']);
-                            foreach ($masterProduct as $mp) {
-                                array_push($productList, $mp->id);
-                            }
-                            foreach ($masterAlias as $ma) {
-                                array_push($productList, $ma->fid_barang);
-                            }
-
-
-                            $productList = array_unique($productList);
-
-                            $salesBasedOnProduct = DB::table('penjualan_detail')
-                                ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
-                                ->whereIn('penjualan.fid_group', $listGroupFinance)
-                                ->whereIn('penjualan_detail.fid_barang', $productList)
-                                ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
-                                ->get(['penjualan.id']);
-
-                            foreach ($salesBasedOnProduct as $sp) {
-                                array_push($inCriteria, $sp->fid_penjualan);
-                            }
-
-                            // Approve
-
-                            $AppvSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                            foreach ($AppvSoBasedOnKeterangan as $ket) {
-                                array_push($inCriteria, $ket->id);
-                            }
-                            $AppvSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                            foreach ($AppvSoBasedOnNoFak as $fak) {
-                                array_push($inCriteria, $fak->id);
-                            }
-
-                            // cencle
-                            $CencleSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-                            foreach ($CencleSoBasedOnKeterangan as $ket) {
-                                array_push($inCriteria, $ket->id);
-                            }
-                            $CencleSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-                            foreach ($CencleSoBasedOnNoFak as $fak) {
-                                array_push($inCriteria, $fak->id);
-                            }
-
-
-
-                            $inCriteria = array_unique($inCriteria);
-                            $sales = $sales->whereIn('id', $inCriteria);
-                            $aprovSO = $aprovSO->whereIn('id', $inCriteria);
-                            $SOCencel = $SOCencel->whereIn('id', $inCriteria);
-                        }
-                    }
-                } else {
-                    if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle')) {
-                        $inCriteria = [];
-                        $custList = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                        $custList_app_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                        $custList_cencle = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                        // sales
-                        if (count($custList) > 0) {
-                            $salesBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
-                            foreach ($salesBasedOnCustomer as $cus) {
-                                array_push($inCriteria, $cus->id);
-                            }
-                        }
-                        // approve
-                        if (count($custList_app_so) > 0) {
-                            $AppvSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
-                            foreach ($AppvSoBasedOnCustomer as $cus) {
-                                array_push($inCriteria, $cus->id);
-                            }
-                        }
-
-                        // Cencle
-                        if (count($custList_cencle) > 0) {
-
-                            $CencleSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle)->get();
-                            foreach ($CencleSoBasedOnCustomer as $cus) {
-                                array_push($inCriteria, $cus->id);
-                            }
-                        }
-
-                        // sales
-
-                        $salesBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                        foreach ($salesBasedOnKeterangan as $ket) {
-                            array_push($inCriteria, $ket->id);
-                        }
-
-                        $salesBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                        foreach ($salesBasedOnNoFak as $fak) {
-                            array_push($inCriteria, $fak->id);
-                        }
-
-                        $salesBasedOnJenis = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                        foreach ($salesBasedOnJenis as $jns) {
-                            array_push($inCriteria, $jns->id);
-                        }
-
-                        // Approve
-                        $AppvSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-
-                        foreach ($AppvSoBasedOnKeterangan as $ket) {
-                            array_push($inCriteria, $ket->id);
-                        }
-
-                        $AppvSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-
-                        foreach ($AppvSoBasedOnNoFak as $fak) {
-                            array_push($inCriteria, $fak->id);
-                        }
-
-                        // Cencle
-                        $CencleSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                        foreach ($CencleSoBasedOnKeterangan as $ket) {
-                            array_push($inCriteria, $ket->id);
-                        }
-
-                        $CencleSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                        foreach ($CencleSoBasedOnNoFak as $fak) {
-                            array_push($inCriteria, $fak->id);
-                        }
-
-
-                        $inCriteria = array_unique($inCriteria);
-                        $sales = $sales->whereIn('id', $inCriteria);
-                        $aprovSO = $aprovSO->whereIn('id', $inCriteria);
-                        $SOCencel = $SOCencel->whereIn('id', $inCriteria);
-                    }
-                }
-
-                if ($request->has('sTanggal')) {
-                    if ($request->sTanggal == "ASC") {
-                        $sales = $sales->orderBy('tanggal', 'ASC');
-                    } else if ($request->sTanggal == "DESC") {
-                        $sales = $sales->orderBy('tanggal', 'DESC');
-                    }
-                }
-
-                if ($request->has('sNominal')) {
-                    if ($request->sNominal == "ASC") {
-                        $sales = $sales->orderBy('grand_total', 'ASC');
-                    } else if ($request->sNominal == "DESC") {
-                        $sales = $sales->orderBy('grand_total', 'DESC');
-                    }
-                }
-
-                if (!$request->has('sInv') && !$request->has('sTanggal') && !$request->has('sNominal')) {
-                    $sales = $sales->orderBy('tanggal', 'desc')->orderBy('id', 'desc');
-                }
-
-                if ($request->sTanggal == "none" && $request->sNominal == "none" && $request->sInv == "none") {
-                    $sales = $sales->orderBy('tanggal', 'DESC')->orderBy('id', 'DESC');
-                }
-
-                $aprovSO = $aprovSO->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
-                $SOCencel = $SOCencel->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
-                $totalQuery = $sales->sum('grand_total');
-                $sales = $sales->paginate(100)->withQueryString();
-
-                return view('dashboard.salse.index-sales', compact('sales', 'aprovSO', 'SOCencel', 'metodeList', 'listGroup', 'totalQuery','RevisiSO'));
-            } else {
-                $sales = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0');
-                $aprovSO = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1');
-                $SOCencel = Penjualan::where('fid_group', $memberToko->fid_group)->where('batal', '1')->where('approval', '1');
-                $RevisiSO = PengajuanKoreksiPenjualan::where('fid_group', $memberToko->fid_group)->get();
-
-                if ($request->has('periode') || $request->has('periode_appSo') || $request->has('periode_so_cencle')) {
-                    if ($request->has('periode')) $periode = $request->periode;
-                    if ($request->has('periode_appSo')) $periode = $request->periode_appSo;
-                    if ($request->has('periode_so_cencle')) $periode = $request->periode_so_cencle;
-                    $periode = explode(" / ", $periode);
-                    $startDate = $periode[0];
-                    $endDate = $periode[1];
-                } else {
-                    $startDate = \Carbon\Carbon::now()->startOfYear()->toDateString();
-                    $endDate = \Carbon\Carbon::now()->endOfYear()->toDateString();
-                    $request->periode = $startDate . " / " . $endDate;
-                    $request->periode_appSo = $startDate . " / " . $endDate;
-                    $request->periode_so_cencle = $startDate . " / " . $endDate;
-                }
-
-                if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle')) {
-                    $inCriteria = [];
-
-                    $custList = Customer::where('fid_group', $memberToko->fid_group)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                    $addressList = Customer::where('fid_group', $memberToko->fid_group)->where('alamat', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                    // approve SO
-                    $custList_app_so = Customer::where('fid_group', $memberToko->fid_group)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                    $AppvAddressList = Customer::where('fid_group', $memberToko->fid_group)->where('alamat', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                    // cencel SO
-                    $custList_cencel_so = Customer::where('fid_group', $memberToko->fid_group)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-                    $CencelAddressList = Customer::where('fid_group', $memberToko->fid_group)->where('alamat', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                    // sales
-                    if (count($custList) > 0) {
-                        $salesBasedOnCustomer = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
-                        foreach ($salesBasedOnCustomer as $cus) {
-                            array_push($inCriteria, $cus->id);
-                        }
-                    }
-
-                    if (count($addressList) > 0) {
-                        $salesBasedOnAlamat = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $addressList)->get();
-                        foreach ($salesBasedOnAlamat as $cus) {
-                            array_push($inCriteria, $cus->id);
-                        }
-                    }
-
-                    // approve
-                    if (count($custList_app_so) > 0) {
-                        $AppvBasedOnCustomer = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
-                        foreach ($AppvBasedOnCustomer as $cus) {
-                            array_push($inCriteria, $cus->id);
-                        }
-                    }
-
-                    if (count($AppvAddressList) > 0) {
-                        $AppvBasedOnAlamat = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $AppvAddressList)->get();
-                        foreach ($salesBasedOnAlamat as $cus) {
-                            array_push($inCriteria, $cus->id);
-                        }
-                    }
-
-                    // Cencel
-                    if (count($custList_cencel_so) > 0) {
-                        $CencleBasedOnCustomer = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencel_so)->get();
-                        foreach ($CencleBasedOnCustomer as $cus) {
-                            array_push($inCriteria, $cus->id);
-                        }
-                    }
-
-
-                    if (count($CencelAddressList) > 0) {
-                        $cencleBasedOnAlamat = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $CencelAddressList)->get();
-                        foreach ($cencleBasedOnAlamat as $cus) {
-                            array_push($inCriteria, $cus->id);
-                        }
-                    }
-
-
-                    // sales
-                    $salesBasedOnKeterangan = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                    foreach ($salesBasedOnKeterangan as $ket) {
-                        array_push($inCriteria, $ket->id);
-                    }
-
-                    $salesBasedOnNoFak = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                    foreach ($salesBasedOnNoFak as $fak) {
-                        array_push($inCriteria, $fak->id);
-                    }
-
-                    $salesBasedOnJenis = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                    foreach ($salesBasedOnJenis as $jns) {
-                        array_push($inCriteria, $jns->id);
-                    }
-
-                    $productList = [];
-                    $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
-                    $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->where('fid_group', $memberToko->fid_group)->get(['fid_barang']);
-                    foreach ($masterProduct as $mp) {
-                        array_push($productList, $mp->id);
-                    }
-                    foreach ($masterAlias as $ma) {
-                        array_push($productList, $ma->fid_barang);
-                    }
-
-                    if ($memberToko->fid_group == 2) {
-
-                        //dd($productList, $salesBasedOnProduct);
-
-                    }
-
-                    $productList = array_unique($productList);
-
-                    $salesBasedOnProduct = DB::table('penjualan_detail')
-                        ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
-                        ->where('penjualan.fid_group', $memberToko->fid_group)
-                        ->whereIn('penjualan_detail.fid_barang', $productList)
-                        ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
-                        ->get(['penjualan.id']);
-
-                    foreach ($salesBasedOnProduct as $sp) {
-                        array_push($inCriteria, $sp->fid_penjualan);
-                    }
-
-                    // approve
-                    $AppvBasedOnKeterangan = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                    foreach ($AppvBasedOnKeterangan as $ket) {
-                        array_push($inCriteria, $ket->id);
-                    }
-
-                    $AppvBasedOnNoFak = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                    foreach ($AppvBasedOnNoFak as $fak) {
-                        array_push($inCriteria, $fak->id);
-                    }
-
-
-                    // cencle
-                    $CencleBasedOnKeterangan = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-                    foreach ($CencleBasedOnKeterangan as $ket) {
-                        array_push($inCriteria, $ket->id);
-                    }
-
-                    $CencleBasedOnNoFak = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-                    foreach ($CencleBasedOnNoFak as $fak) {
-                        array_push($inCriteria, $fak->id);
-                    }
-
-
-                    $inCriteria = array_unique($inCriteria);
-                    $sales = $sales->whereIn('id', $inCriteria);
-                    $aprovSO = $aprovSO->whereIn('id', $inCriteria);
-                    $SOCencel = $SOCencel->whereIn('id', $inCriteria);
-                }
-
-
-                if ($memberToko->fid_group == 2) {
-                    //dd($startDate, $endDate);
-
-                }
-
-                $sales = $sales->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
-                $aprovSO = $aprovSO->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
-                $SOCencel = $SOCencel->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
-
-                if ($request->has('jenis_pembayaran')) {
-                    if ($request->jenis_pembayaran == 1) {
-                        $sales = $sales->where('status', 'Belum dibayar');
-                    }
-                    if ($request->jenis_pembayaran == 2) {
-                        $sales = $sales->where('status', 'Kurang bayar');
-                    }
-                    if ($request->jenis_pembayaran == 3) {
-                        $sales = $sales->where('status', 'Lunas ( Menunggu Verifikasi )');
-                    }
-                    if ($request->jenis_pembayaran == 4) {
-                        $sales = $sales->where('status', 'Lunas');
-                    }
-                }
-
-                if ($request->has('sInv')) {
-                    if ($request->sInv == "ASC") {
-                        $sales = $sales->orderBy('no_faktur', 'ASC');
-                    } else if ($request->sInv == "DESC") {
-                        $sales = $sales->orderBy('no_faktur', 'DESC');
-                    }
-                }
-                if ($request->has('sTanggal')) {
-                    if ($request->sTanggal == "ASC") {
-                        $sales = $sales->orderBy('tanggal', 'ASC');
-                    } else if ($request->sTanggal == "DESC") {
-                        $sales = $sales->orderBy('tanggal', 'DESC');
-                    }
-                }
-                if ($request->has('sNominal')) {
-                    if ($request->sNominal == "ASC") {
-                        $sales = $sales->orderBy('grand_total', 'ASC');
-                    } else if ($request->sNominal == "DESC") {
-                        $sales = $sales->orderBy('grand_total', 'DESC');
-                    }
-                }
-
-                if (!$request->has('sInv') && !$request->has('sTanggal') && !$request->has('sNominal')) {
-                    $sales = $sales->orderBy('tanggal', 'desc')->orderBy('id', 'desc');
-                }
-
-                if ($request->sTanggal == "none" && $request->sNominal == "none" && $request->sInv == "none") {
-                    $sales = $sales->orderBy('tanggal', 'DESC')->orderBy('id', 'DESC');
-                }
-
-
-                $aprovSO = $aprovSO->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
-                $SOCencel = $SOCencel->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
-
-                $totalQuery = $sales->sum('grand_total');
-                $sales = $sales->paginate(100)->withQueryString();
-
-                return view('dashboard.salse.index-sales', compact('sales', 'aprovSO', 'SOCencel', 'metodeList', 'totalQuery', 'RevisiSO'));
+        if (!$memberToko) {
+            return $this->handleNoMemberToko($request);
+        }
+
+        $metodeList = MetodePembayaran::where('fid_group', $memberToko->fid_group)
+            ->where('deleted', 0)
+            ->orWhere('fid_group', 0)
+            ->orderBy('id', 'DESC')
+            ->get();
+
+        $multiGroupList = GroupMember::where('fid_user', $admin)->get();
+        $role = Auth()->user()->role_admin->nama_role;
+
+        if ($role == "Finance" || count($multiGroupList) > 1) {
+            return $this->handleMultiGroup($request, $admin, $metodeList);
+        }
+
+        return $this->handleSingleGroup($request, $memberToko, $metodeList);
+    }
+
+    private function handleNoMemberToko($request)
+    {
+        $metodeList = MetodePembayaran::where('deleted', 0)->orderBy('id', 'DESC')->get();
+        $listGroup = GroupToko::all();
+
+        [$startDate, $endDate] = $this->getDateRange($request);
+
+        $sales = Penjualan::where('approval', '1')->where('batal', '0');
+        $aprovSO = Penjualan::where('approval', '0')->where('batal', '1');
+        $SOCencel = Penjualan::where('batal', '1')->where('approval', '1');
+        $RevisiSO = PengajuanKoreksiPenjualan::query();
+
+        $this->applyDateFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $startDate, $endDate);
+        $this->applyPaymentFilter([$sales, $aprovSO, $SOCencel], $request);
+        $this->applyGroupFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $request);
+        $this->applySearchFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $request);
+        $this->applySorting($sales, $request);
+
+        return $this->buildResponse($sales, $aprovSO, $SOCencel, $RevisiSO, $metodeList, $listGroup);
+    }
+
+    private function handleMultiGroup($request, $admin, $metodeList)
+    {
+        $listGroupFinance = GroupMember::where('fid_user', $admin)->pluck('fid_group');
+        $listGroup = GroupToko::whereIn('id', $listGroupFinance)->get();
+
+        $sales = Penjualan::whereIn('fid_group', $listGroupFinance)->where('approval', '1')->where('batal', '0');
+        $aprovSO = Penjualan::whereIn('fid_group', $listGroupFinance)->where('approval', '0')->where('batal', '1');
+        $SOCencel = Penjualan::whereIn('fid_group', $listGroupFinance)->where('batal', '1')->where('approval', '1');
+        $RevisiSO = PengajuanKoreksiPenjualan::whereIn('fid_group', $listGroupFinance);
+
+        [$startDate, $endDate] = $this->getDateRange($request);
+
+        $this->applyDateFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $startDate, $endDate);
+        $this->applyPaymentFilter([$sales, $aprovSO, $SOCencel], $request);
+        $this->applyGroupFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $request, $listGroupFinance);
+        $this->applySearchFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $request, $listGroupFinance);
+        $this->applySorting($sales, $request);
+
+        return $this->buildResponse($sales, $aprovSO, $SOCencel, $RevisiSO, $metodeList, $listGroup);
+    }
+
+    private function handleSingleGroup($request, $memberToko, $metodeList)
+    {
+        $sales = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0');
+        $aprovSO = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1');
+        $SOCencel = Penjualan::where('fid_group', $memberToko->fid_group)->where('batal', '1')->where('approval', '1');
+        $RevisiSO = PengajuanKoreksiPenjualan::where('fid_group', $memberToko->fid_group);
+
+        [$startDate, $endDate] = $this->getDateRange($request);
+
+        $this->applyDateFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $startDate, $endDate);
+        $this->applyPaymentFilter([$sales], $request);
+        $this->applySearchFilterSingle([$sales, $aprovSO, $SOCencel, $RevisiSO], $request, $memberToko->fid_group);
+        $this->applySorting($sales, $request);
+
+        return $this->buildResponse($sales, $aprovSO, $SOCencel, $RevisiSO, $metodeList);
+    }
+
+    private function getDateRange($request)
+    {
+        $periodeFields = ['periode', 'periode_appSo', 'periode_so_cencle', 'periode_so_revisi'];
+
+        foreach ($periodeFields as $field) {
+            if ($request->has($field)) {
+                $periode = explode(" / ", $request->$field);
+                return [$periode[0], $periode[1]];
+            }
+        }
+
+        $startDate = \Carbon\Carbon::now()->startOfYear()->toDateString();
+        $endDate = \Carbon\Carbon::now()->endOfYear()->toDateString();
+
+        return [$startDate, $endDate];
+    }
+
+    private function applyDateFilter($queries, $startDate, $endDate)
+    {
+        foreach ($queries as $query) {
+            $query->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+        }
+    }
+
+    private function applyPaymentFilter($queries, $request)
+    {
+        if (!$request->has('jenis_pembayaran')) return;
+
+        $statusMap = [
+            1 => 'Belum dibayar',
+            2 => 'Kurang bayar',
+            3 => 'Lunas ( Menunggu Verifikasi )',
+            4 => 'Lunas'
+        ];
+
+        if (isset($statusMap[$request->jenis_pembayaran])) {
+            $queries[0]->where('status', $statusMap[$request->jenis_pembayaran]);
+            if (count($queries) > 1) {
+                $queries[1]->where('status', 'Belum dibayar');
+                $queries[2]->where('status', 'Belum dibayar');
+            }
+        }
+    }
+
+    private function applyGroupFilter($queries, $request, $listGroupFinance = null)
+    {
+        if (!$request->has('group_toko')) return;
+
+        if ($request->group_toko !== '0') {
+            foreach ($queries as $query) {
+                $query->where('fid_group', $request->group_toko);
             }
         } else {
-            $metodeList = MetodePembayaran::where('deleted', 0)->orderBy('id', 'DESC')->get();
-            $sales = Penjualan::where('approval', '1')->where('batal', '0');
-            $aprovSO = Penjualan::where('approval', '0')->where('batal', '1');
-            $SOCencel = Penjualan::where('batal', '1')->where('approval', '1');
-            $RevisiSO = PengajuanKoreksiPenjualan::get();
-
-
-            $listGroup = GroupToko::all();
-
-
-            if ($request->has('periode') || $request->has('periode_appSo') || $request->has('periode_so_cencle')) {
-
-                if ($request->has('periode')) $periode = $request->periode;
-                if ($request->has('periode_appSo')) $periode = $request->periode_appSo;
-                if ($request->has('periode_so_cencle')) $periode = $request->periode_so_cencle;
-
-                $periode = explode(" / ", $periode);
-                $startDate = $periode[0];
-                $endDate = $periode[1];
-            } else {
-                $startDate = \Carbon\Carbon::now()->startOfYear()->toDateString();
-                $endDate = \Carbon\Carbon::now()->endOfYear()->toDateString();
-                $request->periode = $startDate . " / " . $endDate;
-                $request->periode_appSo = $startDate . " / " . $endDate;
-                $request->periode_so_cencle = $startDate . " / " . $endDate;
+            foreach ($queries as $query) {
+                $query->whereNot('fid_group', 2);
             }
-
-            $sales = $sales->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
-            $aprovSO = $aprovSO->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
-            $SOCencel = $SOCencel->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
-
-            if ($request->has('jenis_pembayaran')) {
-                if ($request->jenis_pembayaran == 1) {
-                    $sales = $sales->where('status', 'Belum dibayar');
-                }
-                if ($request->jenis_pembayaran == 2) {
-                    $sales = $sales->where('status', 'Kurang bayar');
-                }
-                if ($request->jenis_pembayaran == 3) {
-                    $sales = $sales->where('status', 'Lunas ( Menunggu Verifikasi )');
-                }
-                if ($request->jenis_pembayaran == 4) {
-                    $sales = $sales->where('status', 'Lunas');
-                }
-
-                $aprovSO = $aprovSO->where('status', 'Belum dibayar');
-                $SOCencel = $SOCencel->where('status', 'Belum dibayar');
-            }
-
-            if ($request->has('group_toko')) {
-                if ($request->group_toko !== '0') {
-
-                    $sales = $sales->where('fid_group', $request->group_toko);
-                    $aprovSO = $aprovSO->where('fid_group', $request->group_toko);
-                    $SOCencel = $SOCencel->where('fid_group', $request->group_toko);
-
-                    // dd($aprovSO->get());
-
-                    if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle')) {
-                        $inCriteria = [];
-
-                        $custList = Customer::where('fid_group', $request->group_toko)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                        $custList_app_so = Customer::where('fid_group', $request->group_toko)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                        $custList_cencle_so = Customer::where('fid_group', $request->group_toko)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                        // sales
-                        if (count($custList) > 0) {
-                            $salesBasedOnCustomer = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
-                            foreach ($salesBasedOnCustomer as $cus) {
-                                array_push($inCriteria, $cus->id);
-                            }
-                        }
-
-                        // Approve
-                        if (count($custList_app_so) > 0) {
-                            $AppvBasedOnCustomer = Penjualan::where('fid_group', $request->group_toko)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
-                            foreach ($AppvBasedOnCustomer as $cus) {
-                                array_push($inCriteria, $cus->id);
-                            }
-                        }
-
-                        // Cancel
-                        if (count($custList_cencle_so) > 0) {
-                            $CancleBasedOnCustomer = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle_so)->get();
-                            foreach ($CancleBasedOnCustomer as $cus) {
-                                array_push($inCriteria, $cus->id);
-                            }
-                        }
-
-
-                        // sales
-                        $salesBasedOnKeterangan = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                        foreach ($salesBasedOnKeterangan as $ket) {
-                            array_push($inCriteria, $ket->id);
-                        }
-
-                        $salesBasedOnNoFak = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                        foreach ($salesBasedOnNoFak as $fak) {
-                            array_push($inCriteria, $fak->id);
-                        }
-
-                        $salesBasedOnJenis = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                        foreach ($salesBasedOnJenis as $jns) {
-                            array_push($inCriteria, $jns->id);
-                        }
-
-                        $productList = [];
-                        $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
-                        $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->where('fid_group', $request->group_toko)->get(['fid_barang']);
-                        foreach ($masterProduct as $mp) {
-                            array_push($productList, $mp->id);
-                        }
-                        foreach ($masterAlias as $ma) {
-                            array_push($productList, $ma->fid_barang);
-                        }
-
-
-                        $productList = array_unique($productList);
-
-                        $salesBasedOnProduct = DB::table('penjualan_detail')
-                            ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
-                            ->where('penjualan.fid_group', $request->group_toko)
-                            ->whereIn('penjualan_detail.fid_barang', $productList)
-                            ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
-                            ->get(['penjualan.id']);
-
-                        foreach ($salesBasedOnProduct as $sp) {
-                            array_push($inCriteria, $sp->fid_penjualan);
-                        }
-
-                        // approve
-                        $AppvBasedOnKeterangan = Penjualan::where('fid_group', $request->group_toko)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-
-                        foreach ($AppvBasedOnKeterangan as $ket) {
-                            array_push($inCriteria, $ket->id);
-                        }
-
-                        $AppvBasedOnNoFak = Penjualan::where('fid_group', $request->group_toko)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-
-                        foreach ($AppvBasedOnNoFak as $fak) {
-                            array_push($inCriteria, $fak->id);
-                        }
-
-
-                        // cencle
-
-                        $CencleBasedOnKeterangan = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                        foreach ($CencleBasedOnKeterangan as $ket) {
-                            array_push($inCriteria, $ket->id);
-                        }
-
-                        $CencleBasedOnNoFak = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                        foreach ($CencleBasedOnNoFak as $fak) {
-                            array_push($inCriteria, $fak->id);
-                        }
-
-
-                        $inCriteria = array_unique($inCriteria);
-
-                        $sales = $sales->whereIn('id', $inCriteria);
-                        $aprovSO = $aprovSO->whereIn('id', $inCriteria);
-                        $SOCencel = $SOCencel->whereIn('id', $inCriteria);
-                    }
-                } else {
-                    $sales = $sales->whereNot('fid_group', 2);
-                    $aprovSO = $aprovSO->whereNot('fid_group', 2);
-                    $SOCencel = $SOCencel->whereNot('fid_group', 2);
-
-                    if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle')) {
-                        $inCriteria = [];
-                        $custList = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                        $custList_app_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                        $custList_cencle_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-                        // sales
-                        if (count($custList) > 0) {
-                            $salesBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
-                            foreach ($salesBasedOnCustomer as $cus) {
-                                array_push($inCriteria, $cus->id);
-                            }
-                        }
-                        // Approve
-                        if (count($custList_app_so) > 0) {
-                            $AppvBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
-                            foreach ($AppvBasedOnCustomer as $cus) {
-                                array_push($inCriteria, $cus->id);
-                            }
-                        }
-                        // cencle
-                        if (count($custList_cencle_so) > 0) {
-                            $CencleBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle_so)->get();
-                            foreach ($CencleBasedOnCustomer as $cus) {
-                                array_push($inCriteria, $cus->id);
-                            }
-                        }
-
-                        // sales
-                        $salesBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                        foreach ($salesBasedOnKeterangan as $ket) {
-                            array_push($inCriteria, $ket->id);
-                        }
-
-                        $salesBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                        foreach ($salesBasedOnNoFak as $fak) {
-                            array_push($inCriteria, $fak->id);
-                        }
-
-                        $salesBasedOnJenis = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                        foreach ($salesBasedOnJenis as $jns) {
-                            array_push($inCriteria, $jns->id);
-                        }
-
-                        $productList = [];
-                        $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
-                        $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->get(['fid_barang']);
-                        foreach ($masterProduct as $mp) {
-                            array_push($productList, $mp->id);
-                        }
-                        foreach ($masterAlias as $ma) {
-                            array_push($productList, $ma->fid_barang);
-                        }
-
-
-                        $productList = array_unique($productList);
-
-                        $salesBasedOnProduct = DB::table('penjualan_detail')
-                            ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
-                            ->whereNot('penjualan.fid_group', 2)
-                            ->whereIn('penjualan_detail.fid_barang', $productList)
-                            ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
-                            ->get(['penjualan.id']);
-
-                        foreach ($salesBasedOnProduct as $sp) {
-                            array_push($inCriteria, $sp->fid_penjualan);
-                        }
-
-                        // approve
-                        $AppvBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-
-                        foreach ($AppvBasedOnKeterangan as $ket) {
-                            array_push($inCriteria, $ket->id);
-                        }
-
-                        $AppvBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-
-                        foreach ($AppvBasedOnNoFak as $fak) {
-                            array_push($inCriteria, $fak->id);
-                        }
-
-
-                        // cencle
-                        $CencleBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                        foreach ($CencleBasedOnKeterangan as $ket) {
-                            array_push($inCriteria, $ket->id);
-                        }
-
-                        $CencleBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                        foreach ($CencleBasedOnNoFak as $fak) {
-                            array_push($inCriteria, $fak->id);
-                        }
-
-
-                        $inCriteria = array_unique($inCriteria);
-
-                        $sales = $sales->whereIn('id', $inCriteria);
-                        $aprovSO = $aprovSO->whereIn('id', $inCriteria);
-                        $SOCencel = $SOCencel->whereIn('id', $inCriteria);
-                    }
-                }
-            } else {
-                if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle')) {
-                    $inCriteria = [];
-                    $custList = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
-                    $custList_app_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-                    $custList_cencle_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                    if (count($custList) > 0) {
-                        $salesBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
-                        foreach ($salesBasedOnCustomer as $cus) {
-                            array_push($inCriteria, $cus->id);
-                        }
-                    }
-                    // Approve
-                    if (count($custList_app_so) > 0) {
-                        $AppvBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
-                        foreach ($AppvBasedOnCustomer as $cus) {
-                            array_push($inCriteria, $cus->id);
-                        }
-                    }
-                    // cencle
-                    if (count($custList_cencle_so) > 0) {
-                        $CencleBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle_so)->get();
-                        foreach ($CencleBasedOnCustomer as $cus) {
-                            array_push($inCriteria, $cus->id);
-                        }
-                    }
-
-                    $salesBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                    foreach ($salesBasedOnKeterangan as $ket) {
-                        array_push($inCriteria, $ket->id);
-                    }
-
-                    $salesBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                    foreach ($salesBasedOnNoFak as $fak) {
-                        array_push($inCriteria, $fak->id);
-                    }
-
-                    $salesBasedOnJenis = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
-
-                    foreach ($salesBasedOnJenis as $jns) {
-                        array_push($inCriteria, $jns->id);
-                    }
-
-                    $productList = [];
-                    $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
-                    $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->get(['fid_barang']);
-                    foreach ($masterProduct as $mp) {
-                        array_push($productList, $mp->id);
-                    }
-                    foreach ($masterAlias as $ma) {
-                        array_push($productList, $ma->fid_barang);
-                    }
-
-
-                    $productList = array_unique($productList);
-
-                    $salesBasedOnProduct = DB::table('penjualan_detail')
-                        ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
-                        ->whereNot('penjualan.fid_group', 2)
-                        ->whereIn('penjualan_detail.fid_barang', $productList)
-                        ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
-                        ->get(['penjualan.id']);
-
-                    foreach ($salesBasedOnProduct as $sp) {
-                        array_push($inCriteria, $sp->fid_penjualan);
-                    }
-
-                    // approve
-                    $AppvBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-
-                    foreach ($AppvBasedOnKeterangan as $ket) {
-                        array_push($inCriteria, $ket->id);
-                    }
-
-                    $AppvBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
-
-                    foreach ($AppvBasedOnNoFak as $fak) {
-                        array_push($inCriteria, $fak->id);
-                    }
-
-
-                    // cencle
-                    $CencleBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                    foreach ($CencleBasedOnKeterangan as $ket) {
-                        array_push($inCriteria, $ket->id);
-                    }
-
-                    $CencleBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
-
-                    foreach ($CencleBasedOnNoFak as $fak) {
-                        array_push($inCriteria, $fak->id);
-                    }
-
-
-                    $inCriteria = array_unique($inCriteria);
-
-                    $sales = $sales->whereIn('id', $inCriteria);
-                    $aprovSO = $aprovSO->whereIn('id', $inCriteria);
-                    $SOCencel = $SOCencel->whereIn('id', $inCriteria);
-                }
-            }
-
-
-            if ($request->has('sInv')) {
-                if ($request->sInv == "ASC") {
-                    $sales = $sales->orderBy('no_faktur', 'ASC');
-                } else if ($request->sInv == "DESC") {
-                    $sales = $sales->orderBy('no_faktur', 'DESC');
-                }
-            }
-            if ($request->has('sTanggal')) {
-                if ($request->sTanggal == "ASC") {
-                    $sales = $sales->orderBy('tanggal', 'ASC');
-                } else if ($request->sTanggal == "DESC") {
-                    $sales = $sales->orderBy('tanggal', 'DESC');
-                }
-            }
-            if ($request->has('sNominal')) {
-                if ($request->sNominal == "ASC") {
-                    $sales = $sales->orderBy('grand_total', 'ASC');
-                } else if ($request->sNominal == "DESC") {
-                    $sales = $sales->orderBy('grand_total', 'DESC');
-                }
-            }
-
-            if (!$request->has('sInv') && !$request->has('sTanggal') && !$request->has('sNominal')) {
-                $sales = $sales->orderBy('tanggal', 'desc')->orderBy('id', 'desc');
-            }
-
-            if ($request->sTanggal == "none" && $request->sNominal == "none" && $request->sInv == "none") {
-                $sales = $sales->orderBy('tanggal', 'DESC')->orderBy('id', 'DESC');
-            }
-            $aprovSO = $aprovSO->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
-            $SOCencel = $SOCencel->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
-            $totalQuery = $sales->sum('grand_total');
-            $sales = $sales->paginate(100)->withQueryString();
-            // dd($aprovSO);
-
-            return view('dashboard.salse.index-sales', compact('sales', 'aprovSO', 'SOCencel', 'metodeList', 'listGroup', 'totalQuery', 'RevisiSO'));
         }
+    }
+
+    private function applySearchFilter($queries, $request, $listGroupFinance = null)
+    {
+        $searchTerms = ['term', 'term_app_So', 'term_cencle', 'term_revisi'];
+
+        if (!collect($searchTerms)->some(fn($term) => $request->has($term))) return;
+
+        $inCriteria = $this->buildSearchCriteria($request, $listGroupFinance);
+
+        if (!empty($inCriteria)) {
+            foreach ($queries as $query) {
+                $query->whereIn('id', $inCriteria);
+            }
+        } else {
+            // Jika tidak ada hasil search, tampilkan data kosong
+            foreach ($queries as $query) {
+                $query->where('id', 0);
+            }
+        }
+    }
+
+    private function buildSearchCriteria($request, $listGroupFinance = null)
+    {
+        $inCriteria = [];
+
+        // Customer searches
+        $this->addCustomerCriteria($inCriteria, $request, $listGroupFinance);
+
+        // Field searches (keterangan, no_faktur, jenis_transaksi)
+        $this->addFieldCriteria($inCriteria, $request, $listGroupFinance);
+
+        // Product searches
+        $this->addProductCriteria($inCriteria, $request, $listGroupFinance);
+
+        // Revision searches
+        $this->addRevisionCriteria($inCriteria, $request, $listGroupFinance);
+
+        // Debug: Log search results
+        \Log::info('Search Debug', [
+            'request_params' => $request->only(['term', 'term_app_So', 'term_cencle', 'term_revisi']),
+            'listGroupFinance' => $listGroupFinance,
+            'criteria_count' => count($inCriteria),
+            'criteria_sample' => array_slice($inCriteria, 0, 5)
+        ]);
+
+        return array_unique($inCriteria);
+    }
+
+    private function addCustomerCriteria(&$inCriteria, $request, $listGroupFinance)
+    {
+        $customerQueries = [
+            'term' => ['approval' => '1', 'batal' => '0'],
+            'term_app_So' => ['approval' => '0', 'batal' => '1'],
+            'term_cencle' => ['approval' => '1', 'batal' => '1']
+        ];
+
+        foreach ($customerQueries as $term => $conditions) {
+            if (!$request->has($term)) continue;
+
+            $customerQuery = Customer::where('nama_customer', 'LIKE', "%{$request->$term}%");
+
+            if ($listGroupFinance) {
+                $customerQuery->whereIn('fid_group', $listGroupFinance);
+            } else {
+                $customerQuery->whereNot('fid_group', 2);
+            }
+
+            $customerIds = $customerQuery->pluck('id');
+
+            if ($customerIds->isNotEmpty()) {
+                $salesQuery = Penjualan::whereIn('fid_customer', $customerIds)
+                    ->where($conditions);
+                    
+                if ($listGroupFinance) {
+                    $salesQuery->whereIn('fid_group', $listGroupFinance);
+                } else {
+                    $salesQuery->whereNot('fid_group', 2);
+                }
+                
+                $salesIds = $salesQuery->pluck('id');
+                $inCriteria = array_merge($inCriteria, $salesIds->toArray());
+            }
+        }
+    }
+
+    private function applySearchFilterSingle($queries, $request, $groupId)
+    {
+        $searchTerms = ['term', 'term_app_So', 'term_cencle', 'term_revisi'];
+
+        if (!collect($searchTerms)->some(fn($term) => $request->has($term))) return;
+
+        $inCriteria = $this->buildSearchCriteriaSingle($request, $groupId);
+
+        if (!empty($inCriteria)) {
+            foreach ($queries as $query) {
+                $query->whereIn('id', $inCriteria);
+            }
+        } else {
+            // Jika tidak ada hasil search, tampilkan data kosong
+            foreach ($queries as $query) {
+                $query->where('id', 0);
+            }
+        }
+    }
+
+    private function buildSearchCriteriaSingle($request, $groupId)
+    {
+        $inCriteria = [];
+
+        $customerQueries = [
+            'term' => ['approval' => '1', 'batal' => '0'],
+            'term_app_So' => ['approval' => '0', 'batal' => '1'],
+            'term_cencle' => ['approval' => '1', 'batal' => '1']
+        ];
+
+        foreach ($customerQueries as $term => $conditions) {
+            if (!$request->has($term)) continue;
+
+            $customerIds = Customer::where('fid_group', $groupId)
+                ->where('nama_customer', 'LIKE', "%{$request->$term}%")
+                ->pluck('id');
+
+            $addressIds = Customer::where('fid_group', $groupId)
+                ->where('alamat', 'LIKE', "%{$request->$term}%")
+                ->pluck('id');
+
+            $allCustomerIds = $customerIds->merge($addressIds)->unique();
+
+            if ($allCustomerIds->isNotEmpty()) {
+                $salesIds = Penjualan::where('fid_group', $groupId)
+                    ->whereIn('fid_customer', $allCustomerIds)
+                    ->where($conditions)
+                    ->pluck('id');
+                $inCriteria = array_merge($inCriteria, $salesIds->toArray());
+            }
+
+            $fields = ['keterangan', 'no_faktur', 'jenis_transaksi'];
+            foreach ($fields as $field) {
+                $ids = Penjualan::where('fid_group', $groupId)
+                    ->where($field, 'LIKE', "%{$request->$term}%")
+                    ->where($conditions)
+                    ->pluck('id');
+                $inCriteria = array_merge($inCriteria, $ids->toArray());
+            }
+        }
+
+        if ($request->has('term')) {
+            $productIds = Product::where('nama_barang', 'LIKE', "%{$request->term}%")->pluck('id');
+            $aliasIds = Barang_Alias::where('alias', 'LIKE', "%{$request->term}%")
+                ->where('fid_group', $groupId)
+                ->pluck('fid_barang');
+
+            $allProductIds = $productIds->merge($aliasIds)->unique();
+
+            if ($allProductIds->isNotEmpty()) {
+                $salesIds = DB::table('penjualan_detail')
+                    ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
+                    ->where('penjualan.fid_group', $groupId)
+                    ->whereIn('penjualan_detail.fid_barang', $allProductIds)
+                    ->pluck('penjualan_detail.fid_penjualan');
+                $inCriteria = array_merge($inCriteria, $salesIds->toArray());
+            }
+        }
+
+        if ($request->has('term_revisi')) {
+            $ids = PengajuanKoreksiPenjualan::where('fid_group', $groupId)
+                ->where('no_faktur', 'LIKE', "%{$request->term_revisi}%")
+                ->pluck('id');
+            $inCriteria = array_merge($inCriteria, $ids->toArray());
+        }
+
+        return array_unique($inCriteria);
+    }
+
+
+    private function addFieldCriteria(&$inCriteria, $request, $listGroupFinance)
+    {
+        $fieldQueries = [
+            'term' => ['approval' => '1', 'batal' => '0'],
+            'term_app_So' => ['approval' => '0', 'batal' => '1'],
+            'term_cencle' => ['approval' => '1', 'batal' => '1']
+        ];
+
+        $fields = ['keterangan', 'no_faktur', 'jenis_transaksi'];
+
+        foreach ($fieldQueries as $term => $conditions) {
+            if (!$request->has($term)) continue;
+
+            foreach ($fields as $field) {
+                $query = Penjualan::where($field, 'LIKE', "%{$request->$term}%")
+                    ->where($conditions);
+
+                if ($listGroupFinance) {
+                    $query->whereIn('fid_group', $listGroupFinance);
+                } else {
+                    $query->whereNot('fid_group', 2);
+                }
+
+                $ids = $query->pluck('id');
+                $inCriteria = array_merge($inCriteria, $ids->toArray());
+            }
+        }
+    }
+
+    private function addProductCriteria(&$inCriteria, $request, $listGroupFinance)
+    {
+        if (!$request->has('term')) return;
+
+        $productIds = Product::where('nama_barang', 'LIKE', "%{$request->term}%")->pluck('id');
+
+        $aliasQuery = Barang_Alias::where('alias', 'LIKE', "%{$request->term}%");
+        if ($listGroupFinance) {
+            $aliasQuery->whereIn('fid_group', $listGroupFinance);
+        }
+        $aliasIds = $aliasQuery->pluck('fid_barang');
+
+        $allProductIds = $productIds->merge($aliasIds)->unique();
+
+        if ($allProductIds->isNotEmpty()) {
+            $query = DB::table('penjualan_detail')
+                ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
+                ->whereIn('penjualan_detail.fid_barang', $allProductIds);
+
+            if ($listGroupFinance) {
+                $query->whereIn('penjualan.fid_group', $listGroupFinance);
+            } else {
+                $query->whereNot('penjualan.fid_group', 2);
+            }
+
+            $salesIds = $query->pluck('penjualan_detail.fid_penjualan');
+            $inCriteria = array_merge($inCriteria, $salesIds->toArray());
+        }
+    }
+
+    private function addRevisionCriteria(&$inCriteria, $request, $listGroupFinance)
+    {
+        if (!$request->has('term_revisi')) return;
+
+        $query = PengajuanKoreksiPenjualan::where('no_faktur', 'LIKE', "%{$request->term_revisi}%");
+
+        if ($listGroupFinance) {
+            $query->whereIn('fid_group', $listGroupFinance);
+        } else {
+            $query->whereNot('fid_group', 2);
+        }
+
+        $ids = $query->pluck('id');
+        $inCriteria = array_merge($inCriteria, $ids->toArray());
+    }
+
+    private function applySorting($sales, $request)
+    {
+        $sortFields = [
+            'sInv' => 'no_faktur',
+            'sTanggal' => 'tanggal',
+            'sNominal' => 'grand_total'
+        ];
+
+        $hasSort = false;
+        foreach ($sortFields as $param => $field) {
+            if ($request->has($param) && $request->$param !== 'none') {
+                $direction = $request->$param === 'ASC' ? 'ASC' : 'DESC';
+                $sales->orderBy($field, $direction);
+                $hasSort = true;
+            }
+        }
+
+        if (!$hasSort) {
+            $sales->orderBy('tanggal', 'desc')->orderBy('id', 'desc');
+        }
+    }
+
+    private function buildResponse($sales, $aprovSO, $SOCencel, $RevisiSO, $metodeList, $listGroup = null)
+    {
+        $aprovSO = $aprovSO->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+        $SOCencel = $SOCencel->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+        $RevisiSO = $RevisiSO->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+
+        $totalQuery = $sales->sum('grand_total');
+        $sales = $sales->paginate(100)->withQueryString();
+
+        $data = compact('sales', 'aprovSO', 'SOCencel', 'metodeList', 'totalQuery', 'RevisiSO');
+
+        if ($listGroup) {
+            $data['listGroup'] = $listGroup;
+        }
+
+        return view('dashboard.salse.index-sales', $data);
     }
 
     public function getDataSales()
@@ -1976,7 +1376,7 @@ class salesController extends Controller
         $admin = Auth()->user()->id;
         $sales = $request->sales;
         $penjualan = Penjualan::where('id', $sales)->first();
-        $pembayaran =  DetailPembayaran::where('fid_penjualan', $sales)->get();
+        $pembayaran =  DetailPembayaran::where('fid_penjualan', $sales)->where('deleted', 0)->get();
         //$adminName =  DetailPembayaran::where('fid_penjualan', $sales)->get();
         $tx = Penjualan::where('id', $sales)->first();
         $totalTx = $tx->grand_total;
@@ -2938,8 +2338,24 @@ class salesController extends Controller
             $pengajuan_koreksi->fid_penjualan = $tgtPenjualan->id;
             $pengajuan_koreksi->fid_group = $tgtPenjualan->fid_group;
             $pengajuan_koreksi->fid_user = $request->fid_user;
-            $pengajuan_koreksi->tanggal = $request->tanggal;
+            // Cek tanggal dengan data sebelumnya
+            if ($tgtPenjualan->tanggal == $request->tanggal) {
+                $pengajuan_koreksi->tanggal = $tgtPenjualan->tanggal;
+            } else {
+                $requestDate = Carbon::parse($request->tanggal);
+                $thirtyDaysAgo = Carbon::now()->subDays(30);
+                
+                if ($requestDate->lt($thirtyDaysAgo)) {
+                    return response()->json([
+                        'message' => 'Tanggal melebihi batas 30 hari ke belakang',
+                        'success' => 0
+                    ], 400);
+                }
+                
+                $pengajuan_koreksi->tanggal = $request->tanggal;
+            }
             $pengajuan_koreksi->tanggal_kirim = $request->tanggal_kirim;
+            
             // $pengajuan_koreksi->tunggu_konfirmasi_customer = $request->tunggu_konfirmasi_customer;
             $pengajuan_koreksi->jenis_pengiriman = $request->jenis_pengiriman;
             $pengajuan_koreksi->jenis_transaksi = $request->jenis_transaksi;
@@ -2962,7 +2378,7 @@ class salesController extends Controller
             $pengajuan_koreksi->pph_persen = $request->pph_persen;
             $pengajuan_koreksi->pph_nominal = $request->pph_nominal;
             $pengajuan_koreksi->grand_total = $request->grand_total;
-            $pengajuan_koreksi->status =$tgtPenjualan->status;
+            $pengajuan_koreksi->status = $tgtPenjualan->status;
             $pengajuan_koreksi->created_by = $admin;
             $pengajuan_koreksi->updated_by = $admin;
             $pengajuan_koreksi->alasan_revisi = $request->alasan_revisi;
@@ -2973,7 +2389,7 @@ class salesController extends Controller
                 if ($request->has('productKoreksi')) {
                     // dd($request->productKoreksi);
                     $product = $request->productKoreksi;
-                    
+
                     foreach ($product as $product_koreksi) {
                         // dd($product_koreksi['variasi']);
                         $barang = Product::where('id', $product_koreksi['alias'])->first();
@@ -3000,18 +2416,17 @@ class salesController extends Controller
 
                         $detailKoreksi->total =   $product_koreksi['total'];
                         $detailKoreksi->keterangan =  $product_koreksi['keterangan'];
-                        if (!isset($productSales['keterangan'])) {
-                            $detailKoreksi->keterangan = '';
-                        }
+                        // if (!isset($productSales['keterangan'])) {
+                        //     $detailKoreksi->keterangan = '';
+                        // }
                         $detailKoreksi->created_by = $admin;
                         $detailKoreksi->updated_by = $admin;
                         // dd($penjualanDetail);
                         $detailKoreksi->save();
                     }
                 }
-
-               
             }
+            // dd($pengajuan_koreksi, $detailKoreksi);
 
             DB::commit();
             // return response()->json([
@@ -3026,7 +2441,7 @@ class salesController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()->with('error', 'Data request gagal di buat , cek kembali data anda');
-            Log::error('Error message',$e->getMessage());
+            Log::error('Error message', $e->getMessage());
             // return response()->json([
             //     'message' => 'Data gagal di masukan',
             //     'error' => $e->getMessage()
@@ -3035,7 +2450,8 @@ class salesController extends Controller
     }
 
 
-    public function ViewRequestRevisi(Request $request){
+    public function ViewRequestRevisi(Request $request)
+    {
         $admin = Auth()->user()->id;
         $id = $request->ex;
         // dd($request);
@@ -3051,7 +2467,7 @@ class salesController extends Controller
         $group = GroupToko::all();
         $jenis_barang = Barang_jenis::all();
 
-        if($memberToko){
+        if ($memberToko) {
             $aliasProduct = Barang_Alias::where('fid_group',  $memberToko->fid_group)->get();
             $getRelation = $memberToko->group()->first();
 
@@ -3068,7 +2484,7 @@ class salesController extends Controller
                 'allowEdit',
                 'getRelation'
             ));
-        }else{
+        } else {
             return view('dashboard.salse.viewRequestRevisi', compact(
                 'admin',
                 'pengajuan',
@@ -3081,10 +2497,10 @@ class salesController extends Controller
                 'allowEdit',
             ));
         }
-
     }
 
-    public function ApprovKoreksi(Request $request){
+    public function ApprovKoreksi(Request $request)
+    {
         $admin = Auth()->user()->id;
         $id = $request->ex;
         // $id = 'eyJpdiI6IlJmYThiVndnVGlaWFZySUJJM2VwWmc9PSIsInZhbHVlIjoiTlFxMGRqcEFoU3JCMHpPMkEyRkptdz09IiwibWFjIjoiYWQ3ZDFmZjU3OGU4NjFmODRjNTIxZDg1NzUwNTM5NjA5MjQzMjNjOWM4ODRmZDdhMjkzNTQxZjk1MzNlM2Q4MCIsInRhZyI6IiJ9';
@@ -3092,8 +2508,8 @@ class salesController extends Controller
         $dec = decrypt($id);
 
         $Koreksi = PengajuanKoreksiPenjualan::with('detailKoreksi', 'Penjualan.Detailpenjualan')
-                ->find($dec);
-        
+            ->find($dec);
+
         if (!$Koreksi) {
             return response()->json([
                 'status' => 'error',
@@ -3101,37 +2517,37 @@ class salesController extends Controller
             ], 404);
         }
 
-        if ($Koreksi->approval	== 1) {
+        if ($Koreksi->approval    == 1) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pengajuan koreksi ini sudah disetujui sebelumnya.'
             ], 400);
         }
-        
+
 
         DB::beginTransaction();
 
-        try{
+        try {
             $Koreksi->approval = 1;
             $Koreksi->fid_user_approval = $admin;
             $Koreksi->save();
 
-            
-           $penjualan = $Koreksi->penjualan;
-           
 
-           if(!$penjualan){
+            $penjualan = $Koreksi->penjualan;
+
+
+            if (!$penjualan) {
                 throw new \Exception('Data penjualan tidak di temukan');
-           }
+            }
 
             //data penjualan di copy ke tabel penjualan dikoreksi dan penjualan dikoresi detail
 
             $penjualan_dikoreksi = new PenjualanDikoreksi();
             $dataPenjualan = $penjualan->toArray();
             $filteredPenjualanData = Arr::except($dataPenjualan, [
-                'id', 
-                'created_at', 
-                'updated_at', 
+                'id',
+                'created_at',
+                'updated_at',
                 'status',
                 'batal',
                 'approval',
@@ -3139,18 +2555,18 @@ class salesController extends Controller
                 'alasan_pembatalan'
             ]);
             $penjualan_dikoreksi->fill($filteredPenjualanData);
-            $penjualan_dikoreksi -> fid_penjualan = $penjualan->id;
-            $penjualan_dikoreksi -> fid_koreksi = $Koreksi->id;
+            $penjualan_dikoreksi->fid_penjualan = $penjualan->id;
+            $penjualan_dikoreksi->fid_koreksi = $Koreksi->id;
             $penjualan_dikoreksi->save();
-           
-            
-         
-            foreach($penjualan->Detailpenjualan as $detail){
+
+
+
+            foreach ($penjualan->Detailpenjualan as $detail) {
                 $penjualan_dikoreksi_detail = new PenjualanDikoreksiDetail();
                 $dataDetailPenjualan = $detail->toArray();
-                $filterDataPenjualan = Arr::except($dataDetailPenjualan,[
-                    'id', 
-                    'created_at', 
+                $filterDataPenjualan = Arr::except($dataDetailPenjualan, [
+                    'id',
+                    'created_at',
                     'updated_at',
                     'fid_penjualan',
                     'deleted'
@@ -3158,9 +2574,8 @@ class salesController extends Controller
                 $penjualan_dikoreksi_detail->fill($filterDataPenjualan);
                 $penjualan_dikoreksi_detail->fid_penjualan_dikoreksi = $penjualan_dikoreksi->id;
                 $penjualan_dikoreksi_detail->save();
-
             }
-            
+
 
             // data penjualan dan detail penjualan di revisi/update dari data penjualan koreksi dan penjualan koreksi detail
 
@@ -3186,16 +2601,16 @@ class salesController extends Controller
             $penjualan->save();
 
 
-            
 
-           
-           DetailPenjualan::where('fid_penjualan', $penjualan->id)->delete();
 
-           foreach ($Koreksi->detailKoreksi as $detailKoreksi) {
+
+            DetailPenjualan::where('fid_penjualan', $penjualan->id)->delete();
+
+            foreach ($Koreksi->detailKoreksi as $detailKoreksi) {
                 $newPenjualanDetail = new DetailPenjualan();
                 $dataKoreksiDetail = $detailKoreksi->toArray();
 
-               
+
                 $filterKoreksiDetail = Arr::except($dataKoreksiDetail, [
                     'id',
                     'created_at',
@@ -3208,7 +2623,7 @@ class salesController extends Controller
 
                 $newPenjualanDetail->fill($filterKoreksiDetail);
                 $newPenjualanDetail->fid_penjualan = $penjualan->id; // Link ke penjualan asli yang baru saja di-update
-                $newPenjualanDetail->save(); 
+                $newPenjualanDetail->save();
             }
 
             // update ke pengiriman 
@@ -3227,7 +2642,7 @@ class salesController extends Controller
 
             List_Item_Pengiriman::where('fid_surat_jalan', $delivery->id)->delete();
 
-           foreach ($Koreksi->detailKoreksi as $detailKoreksi) {
+            foreach ($Koreksi->detailKoreksi as $detailKoreksi) {
                 $newListDelivery = new List_Item_Pengiriman();
                 $newListDelivery->fid_surat_jalan = $delivery->id;
                 $newListDelivery->fid_jenis_barang = $detailKoreksi->fid_jenis_barang;
@@ -3238,9 +2653,8 @@ class salesController extends Controller
                 $newListDelivery->created_by = $admin;
                 $newListDelivery->updated_by = $admin;
                 $newListDelivery->save();
-
             }
-            
+
 
             //    dd($Koreksi, $penjualan, $penjualan_dikoreksi, $penjualan_dikoreksi_detail);
 
@@ -3250,7 +2664,7 @@ class salesController extends Controller
                 'status' => 'success',
                 'message' => 'Pengajuan koreksi berhasil disetujui dan data penjualan diperbarui.'
             ], 200);
-        }catch(\Exception $e){
+        } catch (\Exception $e) {
             DB::rollBack();
             Log::error("Gagal menyetujui koreksi ID: {$dec}. Error: " . $e->getMessage());
 
@@ -3259,13 +2673,11 @@ class salesController extends Controller
                 'message' => 'Terjadi kesalahan saat memproses persetujuan: ' . $e->getMessage()
             ], 500);
         }
-       
-
-
     }
 
 
-    public function RejectedRevisi(Request $request){
+    public function RejectedRevisi(Request $request)
+    {
 
         $admin = Auth()->user()->id;
         $id = $request->ex;
@@ -3274,8 +2686,8 @@ class salesController extends Controller
         $dec = decrypt($id);
 
         $Koreksi = PengajuanKoreksiPenjualan::with('detailKoreksi', 'Penjualan.Detailpenjualan')
-                ->find($dec);
-        
+            ->find($dec);
+
         if (!$Koreksi) {
             return response()->json([
                 'status' => 'error',
@@ -3283,7 +2695,7 @@ class salesController extends Controller
             ], 404);
         }
 
-        if ($Koreksi->approval	== 1) {
+        if ($Koreksi->approval    == 1) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pengajuan koreksi ini sudah disetujui sebelumnya.'
@@ -3291,7 +2703,7 @@ class salesController extends Controller
         }
         DB::beginTransaction();
 
-        try{
+        try {
             $Koreksi->batal = 1;
             $Koreksi->fid_user_approval = $admin;
             $Koreksi->save();
@@ -3301,7 +2713,7 @@ class salesController extends Controller
                 'status' => 'success',
                 'message' => 'Pengajuan koreksi berhasil disetujui dan data penjualan diperbarui.'
             ], 200);
-        }catch(\Exception $e){
+        } catch (\Exception $e) {
             DB::rollBack();
             Log::error("Gagal menyetujui koreksi ID: {$dec}. Error: " . $e->getMessage());
 
@@ -3314,8 +2726,9 @@ class salesController extends Controller
 
 
 
-    public function editRequestRevisi(Request $request){
-         $admin = Auth()->user()->id;
+    public function editRequestRevisi(Request $request)
+    {
+        $admin = Auth()->user()->id;
         $id = $request->ex;
         // log::info($request->ex);
         // dd($id);
@@ -3329,22 +2742,22 @@ class salesController extends Controller
             ], 404);
         }
 
-        if ($pengajuan->approval	== 1 || $pengajuan->batal == 1) {
+        if ($pengajuan->approval    == 1 || $pengajuan->batal == 1) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pengajuan koreksi ini sudah disetujui/di batalkan sebelumnya.'
             ], 400);
         }
-        
-        
+
+
         $detailkoreksi = PengajuanKoreksiPenjualanDetail::where('fid_koreksi_penjualan', $pengajuan->id)->get();
-       
-        
+
+
         $memberToko = GroupMember::where('fid_user', $admin)->first();
 
         $allowEdit = false;
-        if ($pengajuan->approval	== 0 && $pengajuan->batal == 0) {
-             $allowEdit = true;
+        if ($pengajuan->approval    == 0 && $pengajuan->batal == 0) {
+            $allowEdit = true;
         }
 
         $customer = Customer::where('fid_group', $pengajuan->fid_group)->get();
@@ -3364,9 +2777,9 @@ class salesController extends Controller
                 'aliasProduct',
                 'jenis_barang',
                 'memberToko',
-                
+
                 'allowEdit',
-                
+
             ));
         } else {
 
@@ -3378,28 +2791,29 @@ class salesController extends Controller
                 'group',
                 'jenis_barang',
                 'memberToko',
-               
+
                 'allowEdit',
-                
+
             ));
         }
     }
-    
-    public function postEditRevisi(Request $request){
+
+    public function postEditRevisi(Request $request)
+    {
         $admin = Auth()->user()->id;
-        
-       $pangajuan_id = $request->pengajuan_id;
+
+        $pangajuan_id = $request->pengajuan_id;
         $dec = decrypt($pangajuan_id);
 
         $pengajuan_koreksi = PengajuanKoreksiPenjualan::findOrFail($dec);
         $tgtPenjualan = Penjualan::where('id', $pengajuan_koreksi->fid_penjualan)->first();
         $allowEdit = False;
-        if($pengajuan_koreksi->approval == 0 && $pengajuan_koreksi->batal == 0){
+        if ($pengajuan_koreksi->approval == 0 && $pengajuan_koreksi->batal == 0) {
             $allowEdit = true;
         }
 
         DB::beginTransaction();
-        try{
+        try {
 
             $activity = new User_Log();
             $activity->fid_user =  $admin;
@@ -3407,9 +2821,9 @@ class salesController extends Controller
 
             $memberToko = GroupMember::where('fid_user', $admin)->first();
             $group = $memberToko->group()->first();
-           
 
-            if($allowEdit){
+
+            if ($allowEdit) {
                 $pengajuan_koreksi->no_faktur = $tgtPenjualan->no_faktur;
                 $pengajuan_koreksi->fid_user = $request->fid_user;
                 $pengajuan_koreksi->tanggal = $request->tanggal;
@@ -3435,10 +2849,10 @@ class salesController extends Controller
                 $pengajuan_koreksi->pph_persen = $request->pph_persen;
                 $pengajuan_koreksi->pph_nominal = $request->pph_nominal;
                 $pengajuan_koreksi->grand_total = $request->grand_total;
-                $pengajuan_koreksi->status =$tgtPenjualan->status;
+                $pengajuan_koreksi->status = $tgtPenjualan->status;
                 $pengajuan_koreksi->created_by = $admin;
                 $pengajuan_koreksi->updated_by = $admin;
-               
+
                 $pengajuan_koreksi->fid_customer = $request->fid_customer;
 
                 if ($pengajuan_koreksi->save()) {
@@ -3446,16 +2860,16 @@ class salesController extends Controller
                     if ($request->has('productKoreksi')) {
                         // dd($request->productKoreksi);
                         $product = $request->productKoreksi;
-                        
-                        foreach ($product as $k =>$product_koreksi) {
+
+                        foreach ($product as $k => $product_koreksi) {
                             // dd($product_koreksi['variasi']);
-                            if(isset($product_koreksi['id'])){
+                            if (isset($product_koreksi['id'])) {
                                 $detailKoreksi = PengajuanKoreksiPenjualanDetail::where('id', $product_koreksi['id'])->where('fid_koreksi_penjualan', $pengajuan_koreksi->id)->first();
-                                if($product_koreksi['alias'] == '0'){
+                                if ($product_koreksi['alias'] == '0') {
                                     $detailKoreksi->deleted = 1;
                                     $detailKoreksi->updated_by = $admin;
                                     $detailKoreksi->save();
-                                }else{
+                                } else {
                                     $barang = Product::where('id', $product_koreksi['alias'])->first();
                                     $detailKoreksi->fid_jenis_barang = $barang->fid_jenis_barang;
                                     $detailKoreksi->fid_barang =  $product_koreksi['alias']; //alias barang
@@ -3485,60 +2899,1144 @@ class salesController extends Controller
                                     // dd($penjualanDetail);
                                     $detailKoreksi->save();
                                 }
-                            }else{
-                                    $barang = Product::where('id', $product_koreksi['alias'])->first();
-                                    $detailKoreksi = new PengajuanKoreksiPenjualanDetail();
-                                    $detailKoreksi -> fid_koreksi_penjualan = $pengajuan_koreksi->id;
-                                    $detailKoreksi->fid_jenis_barang = $barang->fid_jenis_barang;
-                                    $detailKoreksi->fid_barang =  $product_koreksi['alias']; //alias barang
-                                    $detailKoreksi->fid_varian =  $product_koreksi['variasi'];
-                                    $detailKoreksi->jumlah =  $product_koreksi['jumlah'];
-                                    $detailKoreksi->harga_satuan =  $product_koreksi['harga_satuan'];
-                                    if ($request->has('ppn_tercantum')) {
-                                        if ($request->ppn_tercantum == 1) {
-                                            $detailKoreksi->harga_barang = $product_koreksi['harga_barang'];
-                                            $detailKoreksi->ppn = $product_koreksi['ppn_barang'];
-                                        } else {
-                                            $detailKoreksi->harga_barang = $product_koreksi['harga_satuan'];
-                                            $detailKoreksi->ppn = 0;
-                                        }
+                            } else {
+                                $barang = Product::where('id', $product_koreksi['alias'])->first();
+                                $detailKoreksi = new PengajuanKoreksiPenjualanDetail();
+                                $detailKoreksi->fid_koreksi_penjualan = $pengajuan_koreksi->id;
+                                $detailKoreksi->fid_jenis_barang = $barang->fid_jenis_barang;
+                                $detailKoreksi->fid_barang =  $product_koreksi['alias']; //alias barang
+                                $detailKoreksi->fid_varian =  $product_koreksi['variasi'];
+                                $detailKoreksi->jumlah =  $product_koreksi['jumlah'];
+                                $detailKoreksi->harga_satuan =  $product_koreksi['harga_satuan'];
+                                if ($request->has('ppn_tercantum')) {
+                                    if ($request->ppn_tercantum == 1) {
+                                        $detailKoreksi->harga_barang = $product_koreksi['harga_barang'];
+                                        $detailKoreksi->ppn = $product_koreksi['ppn_barang'];
                                     } else {
                                         $detailKoreksi->harga_barang = $product_koreksi['harga_satuan'];
                                         $detailKoreksi->ppn = 0;
                                     }
+                                } else {
+                                    $detailKoreksi->harga_barang = $product_koreksi['harga_satuan'];
+                                    $detailKoreksi->ppn = 0;
+                                }
 
-                                    $detailKoreksi->total =   $product_koreksi['total'];
-                                    $detailKoreksi->keterangan =  $product_koreksi['keterangan'];
-                                    if (!isset($productSales['keterangan'])) {
-                                        $detailKoreksi->keterangan = '';
-                                    }
-                                    $detailKoreksi->created_by = $admin;
-                                    $detailKoreksi->updated_by = $admin;
-                                    // dd($penjualanDetail);
-                                    $detailKoreksi->save();
+                                $detailKoreksi->total =   $product_koreksi['total'];
+                                $detailKoreksi->keterangan =  $product_koreksi['keterangan'];
+                                if (!isset($productSales['keterangan'])) {
+                                    $detailKoreksi->keterangan = '';
+                                }
+                                $detailKoreksi->created_by = $admin;
+                                $detailKoreksi->updated_by = $admin;
+                                // dd($penjualanDetail);
+                                $detailKoreksi->save();
                             }
-                            
                         }
                     }
-
-               
                 }
 
                 DB::commit();
                 return redirect()->route('sales')->with('success', 'Data request revisi berhasil di buat , mohon tunggu persetujuan');
-
             }
-        }catch(\Exception $e){
+        } catch (\Exception $e) {
             DB::rollBack();
-            
+
             Log::error("Error message {$e->getMessage()}");
             return redirect()->back()->with('error', 'Data request gagal di buat , cek kembali data anda');
         }
-
-        
-
     }
 
-   
-}
 
+    // public function Sales(Request $request)
+    // {
+    //     $admin = Auth()->user()->id;
+    //     $user = User::where('id', $admin)->with('role_admin')->whereHas('role_admin', function ($query) {
+    //         $query->where('nama_role', 'Marketing');
+    //     })
+    //         ->first();
+    //     $perPage = 2; // jumlah item data yang akan diambil setiap kali panggil
+    //     $memberToko = GroupMember::where('fid_user', $admin)->first();
+    //     $totalQuery = 0;
+
+    //     if ($memberToko) {
+    //         $metodeList = MetodePembayaran::where('fid_group', $memberToko->fid_group)->where('deleted', 0)->orWhere('fid_group', 0)->orderBy('id', 'DESC')->get();
+    //         $multiGroupList = GroupMember::where('fid_user', $admin)->get();
+    //         $role = Auth()->user()->role_admin->nama_role;
+
+    //         if ($role == "Finance" || count($multiGroupList) > 1) {
+    //             $listGroupFinance = GroupMember::where('fid_user', $admin)->get(['fid_group']);
+    //             $listGroup = GroupToko::whereIn('id', $listGroupFinance)->get();
+
+    //             $sales = Penjualan::whereIn('fid_group', $listGroupFinance)->where('approval', '1')->where('batal', '0');
+    //             $aprovSO = Penjualan::whereIn('fid_group', $listGroupFinance)->where('approval', '0')->where('batal', '1');
+    //             $SOCencel = Penjualan::whereIn('fid_group', $listGroupFinance)->where('batal', '1')->where('approval', '1');
+    //             $RevisiSO = PengajuanKoreksiPenjualan::whereIn('fid_group', $listGroupFinance);
+
+    //             if ($request->has('periode') || $request->has('periode_appSo') || $request->has('periode_so_cencle') || $request->has('periode_so_revisi')) {
+    //                 if ($request->has('periode')) $periode = $request->periode;
+    //                 if ($request->has('periode_appSo')) $periode = $request->periode_appSo;
+    //                 if ($request->has('periode_so_cencle')) $periode = $request->periode_so_cencle;
+    //                 if ($request->has('periode_so_revisi')) $periode = $request->periode_so_revisi;
+
+    //                 $periode = explode(" / ", $periode);
+    //                 $startDate = $periode[0];
+    //                 $endDate = $periode[1];
+    //             } else {
+    //                 $startDate = \Carbon\Carbon::now()->startOfYear()->toDateString();
+    //                 $endDate = \Carbon\Carbon::now()->endOfYear()->toDateString();
+    //                 $request->periode || $request->periode_appSo ||  $request->periode_so_cencle || $request->periode_so_revisi = $startDate . " / " . $endDate;
+    //             }
+
+    //             $sales = $sales->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+    //             $aprovSO = $aprovSO->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+    //             $SOCencel = $SOCencel->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+    //             $RevisiSO = $RevisiSO->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+
+    //             if ($request->has('jenis_pembayaran')) {
+    //                 if ($request->jenis_pembayaran == 1) {
+    //                     $sales = $sales->where('status', 'Belum dibayar');
+    //                 }
+    //                 if ($request->jenis_pembayaran == 2) {
+    //                     $sales = $sales->where('status', 'Kurang bayar');
+    //                 }
+    //                 if ($request->jenis_pembayaran == 3) {
+    //                     $sales = $sales->where('status', 'Lunas ( Menunggu Verifikasi )');
+    //                 }
+    //                 if ($request->jenis_pembayaran == 4) {
+    //                     $sales = $sales->where('status', 'Lunas');
+    //                 }
+
+    //                 $aprovSO = $aprovSO->where('status', 'Belum dibayar');
+    //                 $SOCencel = $SOCencel->where('status', 'Belum dibayar');
+    //             }
+
+    //             if ($request->has('group_toko')) {
+    //                 if ($request->group_toko !== '0') {
+    //                     $sales = $sales->where('fid_group', $request->group_toko);
+    //                     $aprovSO = $aprovSO->where('fid_group', $request->group_toko);
+    //                     $SOCencel = $SOCencel->where('fid_group', $request->group_toko);
+
+    //                     if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle') || $request->has('term_revisi')) {
+    //                         $inCriteria = [];
+    //                         $custList = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                         $custList_app_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                         $custList_cencle = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                         // sales
+    //                         if (count($custList) > 0) {
+
+    //                             $salesBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
+    //                             foreach ($salesBasedOnCustomer as $cus) {
+    //                                 array_push($inCriteria, $cus->id);
+    //                             }
+    //                         }
+
+    //                         // Approve
+    //                         if (count($custList_app_so) > 0) {
+
+    //                             $AppvSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
+    //                             foreach ($AppvSoBasedOnCustomer as $cus) {
+    //                                 array_push($inCriteria, $cus->id);
+    //                             }
+    //                         }
+
+    //                         // Cencle
+    //                         if (count($custList_cencle) > 0) {
+
+    //                             $CancleSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle)->get();
+    //                             foreach ($CancleSoBasedOnCustomer as $cus) {
+    //                                 array_push($inCriteria, $cus->id);
+    //                             }
+    //                         }
+
+    //                         // Sales
+    //                         $salesBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                         foreach ($salesBasedOnKeterangan as $ket) {
+    //                             array_push($inCriteria, $ket->id);
+    //                         }
+
+    //                         $salesBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                         foreach ($salesBasedOnNoFak as $fak) {
+    //                             array_push($inCriteria, $fak->id);
+    //                         }
+
+    //                         $salesBasedOnJenis = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                         foreach ($salesBasedOnJenis as $jns) {
+    //                             array_push($inCriteria, $jns->id);
+    //                         }
+
+
+    //                         $productList = [];
+    //                         $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
+    //                         $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->where('fid_group', $request->group_toko)->get(['fid_barang']);
+    //                         foreach ($masterProduct as $mp) {
+    //                             array_push($productList, $mp->id);
+    //                         }
+    //                         foreach ($masterAlias as $ma) {
+    //                             array_push($productList, $ma->fid_barang);
+    //                         }
+
+
+    //                         $productList = array_unique($productList);
+
+    //                         $salesBasedOnProduct = DB::table('penjualan_detail')
+    //                             ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
+    //                             ->where('penjualan.fid_group', $request->group_toko)
+    //                             ->whereIn('penjualan_detail.fid_barang', $productList)
+    //                             ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
+    //                             ->get(['penjualan.id']);
+
+    //                         foreach ($salesBasedOnProduct as $sp) {
+    //                             array_push($inCriteria, $sp->fid_penjualan);
+    //                         }
+
+    //                         // approve
+
+    //                         $AppvSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                         foreach ($AppvSoBasedOnKeterangan as $ket) {
+    //                             array_push($inCriteria, $ket->id);
+    //                         }
+
+    //                         $AppvSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                         foreach ($AppvSoBasedOnNoFak as $fak) {
+    //                             array_push($inCriteria, $fak->id);
+    //                         }
+
+    //                         // Cencle
+    //                         $CencleSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+    //                         foreach ($CencleSoBasedOnKeterangan as $ket) {
+    //                             array_push($inCriteria, $ket->id);
+    //                         }
+
+    //                         $CencleSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+    //                         foreach ($CencleSoBasedOnNoFak as $fak) {
+    //                             array_push($inCriteria, $fak->id);
+    //                         }
+
+    //                          //revisi
+    //                         $revisiOnNOFak = PengajuanKoreksiPenjualan::whereNot('fid_group', 2)->where('no_faktur', 'LIKE', "%" . $request->term_revisi . "%")->get(['id']);
+    //                         foreach ($revisiOnNOFak as $fak) {
+    //                             array_push($inCriteria, $fak->id);
+    //                         }
+
+
+    //                         $inCriteria = array_unique($inCriteria);
+    //                         $sales = $sales->whereIn('id', $inCriteria);
+    //                         $aprovSO = $aprovSO->whereIn('id', $inCriteria);
+    //                         $SOCencel = $SOCencel->whereIn('id', $inCriteria);
+    //                         $RevisiSO = $RevisiSO->whereIn('id', $inCriteria);
+    //                     }
+    //                 } else {
+    //                     if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle') || $request->has('term_revisi')) {
+    //                         $inCriteria = [];
+    //                         $custList = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                         $custList_app_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                         $custList_cencle = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                         // sales
+    //                         if (count($custList) > 0) {
+    //                             $salesBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
+    //                             foreach ($salesBasedOnCustomer as $cus) {
+    //                                 array_push($inCriteria, $cus->id);
+    //                             }
+    //                         }
+    //                         // Approve
+    //                         if (count($custList_app_so) > 0) {
+    //                             $AppvSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
+    //                             foreach ($AppvSoBasedOnCustomer as $cus) {
+    //                                 array_push($inCriteria, $cus->id);
+    //                             }
+    //                         }
+
+    //                         // Cencle
+
+    //                         if (count($custList_cencle) > 0) {
+    //                             $CencleSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle)->get();
+    //                             foreach ($CencleSoBasedOnCustomer as $cus) {
+    //                                 array_push($inCriteria, $cus->id);
+    //                             }
+    //                         }
+
+    //                         // sales
+
+    //                         $salesBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                         foreach ($salesBasedOnKeterangan as $ket) {
+    //                             array_push($inCriteria, $ket->id);
+    //                         }
+
+    //                         $salesBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                         foreach ($salesBasedOnNoFak as $fak) {
+    //                             array_push($inCriteria, $fak->id);
+    //                         }
+
+    //                         $salesBasedOnJenis = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                         foreach ($salesBasedOnJenis as $jns) {
+    //                             array_push($inCriteria, $jns->id);
+    //                         }
+
+    //                         $productList = [];
+    //                         $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
+    //                         $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->whereIn('fid_group', $listGroupFinance)->get(['fid_barang']);
+    //                         foreach ($masterProduct as $mp) {
+    //                             array_push($productList, $mp->id);
+    //                         }
+    //                         foreach ($masterAlias as $ma) {
+    //                             array_push($productList, $ma->fid_barang);
+    //                         }
+
+
+    //                         $productList = array_unique($productList);
+
+    //                         $salesBasedOnProduct = DB::table('penjualan_detail')
+    //                             ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
+    //                             ->whereIn('penjualan.fid_group', $listGroupFinance)
+    //                             ->whereIn('penjualan_detail.fid_barang', $productList)
+    //                             ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
+    //                             ->get(['penjualan.id']);
+
+    //                         foreach ($salesBasedOnProduct as $sp) {
+    //                             array_push($inCriteria, $sp->fid_penjualan);
+    //                         }
+
+    //                         // Approve
+
+    //                         $AppvSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                         foreach ($AppvSoBasedOnKeterangan as $ket) {
+    //                             array_push($inCriteria, $ket->id);
+    //                         }
+    //                         $AppvSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                         foreach ($AppvSoBasedOnNoFak as $fak) {
+    //                             array_push($inCriteria, $fak->id);
+    //                         }
+
+    //                         // cencle
+    //                         $CencleSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+    //                         foreach ($CencleSoBasedOnKeterangan as $ket) {
+    //                             array_push($inCriteria, $ket->id);
+    //                         }
+    //                         $CencleSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+    //                         foreach ($CencleSoBasedOnNoFak as $fak) {
+    //                             array_push($inCriteria, $fak->id);
+    //                         }
+
+    //                         //revisi
+    //                         $revisiOnNOFak = PengajuanKoreksiPenjualan::whereNot('fid_group', 2)->where('no_faktur', 'LIKE', "%" . $request->term_revisi . "%")->get(['id']);
+    //                         foreach ($revisiOnNOFak as $fak) {
+    //                             array_push($inCriteria, $fak->id);
+    //                         }
+
+    //                         $inCriteria = array_unique($inCriteria);
+    //                         $sales = $sales->whereIn('id', $inCriteria);
+    //                         $aprovSO = $aprovSO->whereIn('id', $inCriteria);
+    //                         $SOCencel = $SOCencel->whereIn('id', $inCriteria);
+    //                         $RevisiSO = $RevisiSO->whereIn('id', $inCriteria);
+    //                     }
+    //                 }
+    //             } else {
+    //                 if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle') || $request->has('term_revisi')) {
+    //                     $inCriteria = [];
+    //                     $custList = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                     $custList_app_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                     $custList_cencle = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                     // sales
+    //                     if (count($custList) > 0) {
+    //                         $salesBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
+    //                         foreach ($salesBasedOnCustomer as $cus) {
+    //                             array_push($inCriteria, $cus->id);
+    //                         }
+    //                     }
+    //                     // approve
+    //                     if (count($custList_app_so) > 0) {
+    //                         $AppvSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
+    //                         foreach ($AppvSoBasedOnCustomer as $cus) {
+    //                             array_push($inCriteria, $cus->id);
+    //                         }
+    //                     }
+
+    //                     // Cencle
+    //                     if (count($custList_cencle) > 0) {
+
+    //                         $CencleSoBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle)->get();
+    //                         foreach ($CencleSoBasedOnCustomer as $cus) {
+    //                             array_push($inCriteria, $cus->id);
+    //                         }
+    //                     }
+
+    //                     // sales
+
+    //                     $salesBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                     foreach ($salesBasedOnKeterangan as $ket) {
+    //                         array_push($inCriteria, $ket->id);
+    //                     }
+
+    //                     $salesBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                     foreach ($salesBasedOnNoFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+    //                     $salesBasedOnJenis = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                     foreach ($salesBasedOnJenis as $jns) {
+    //                         array_push($inCriteria, $jns->id);
+    //                     }
+
+    //                     // Approve
+    //                     $AppvSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+
+    //                     foreach ($AppvSoBasedOnKeterangan as $ket) {
+    //                         array_push($inCriteria, $ket->id);
+    //                     }
+
+    //                     $AppvSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+
+    //                     foreach ($AppvSoBasedOnNoFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+    //                     // Cencle
+    //                     $CencleSoBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                     foreach ($CencleSoBasedOnKeterangan as $ket) {
+    //                         array_push($inCriteria, $ket->id);
+    //                     }
+
+    //                     $CencleSoBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                     foreach ($CencleSoBasedOnNoFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+    //                     // revisi
+
+    //                     $revisiOnNOFak = PengajuanKoreksiPenjualan::whereNot('fid_group', 2)->where('no_faktur', 'LIKE', "%" . $request->term_revisi . "%")->get(['id']);
+    //                     foreach ($revisiOnNOFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+
+    //                     $inCriteria = array_unique($inCriteria);
+    //                     $sales = $sales->whereIn('id', $inCriteria);
+    //                     $aprovSO = $aprovSO->whereIn('id', $inCriteria);
+    //                     $SOCencel = $SOCencel->whereIn('id', $inCriteria);
+    //                     $RevisiSO = $RevisiSO->whereIn('id', $inCriteria);
+    //                 }
+    //             }
+
+    //             if ($request->has('sTanggal')) {
+    //                 if ($request->sTanggal == "ASC") {
+    //                     $sales = $sales->orderBy('tanggal', 'ASC');
+    //                 } else if ($request->sTanggal == "DESC") {
+    //                     $sales = $sales->orderBy('tanggal', 'DESC');
+    //                 }
+    //             }
+
+    //             if ($request->has('sNominal')) {
+    //                 if ($request->sNominal == "ASC") {
+    //                     $sales = $sales->orderBy('grand_total', 'ASC');
+    //                 } else if ($request->sNominal == "DESC") {
+    //                     $sales = $sales->orderBy('grand_total', 'DESC');
+    //                 }
+    //             }
+
+    //             if (!$request->has('sInv') && !$request->has('sTanggal') && !$request->has('sNominal')) {
+    //                 $sales = $sales->orderBy('tanggal', 'desc')->orderBy('id', 'desc');
+    //             }
+
+    //             if ($request->sTanggal == "none" && $request->sNominal == "none" && $request->sInv == "none") {
+    //                 $sales = $sales->orderBy('tanggal', 'DESC')->orderBy('id', 'DESC');
+    //             }
+
+    //             $aprovSO = $aprovSO->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+    //             $SOCencel = $SOCencel->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+    //             $RevisiSO = $RevisiSO->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+    //             $totalQuery = $sales->sum('grand_total');
+    //             $sales = $sales->paginate(100)->withQueryString();
+
+    //             return view('dashboard.salse.index-sales', compact('sales', 'aprovSO', 'SOCencel', 'metodeList', 'listGroup', 'totalQuery','RevisiSO'));
+    //         } else {
+    //             $sales = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0');
+    //             $aprovSO = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1');
+    //             $SOCencel = Penjualan::where('fid_group', $memberToko->fid_group)->where('batal', '1')->where('approval', '1');
+    //             $RevisiSO = PengajuanKoreksiPenjualan::where('fid_group', $memberToko->fid_group);
+
+    //             if ($request->has('periode') || $request->has('periode_appSo') || $request->has('periode_so_cencle') || $request->has('periode_so_revisi') ) {
+    //                 if ($request->has('periode')) $periode = $request->periode;
+    //                 if ($request->has('periode_appSo')) $periode = $request->periode_appSo;
+    //                 if ($request->has('periode_so_cencle')) $periode = $request->periode_so_cencle;
+    //                 if ($request->has('periode_so_cencle')) $periode = $request->periode_so_revisi;
+    //                 $periode = explode(" / ", $periode);
+    //                 $startDate = $periode[0];
+    //                 $endDate = $periode[1];
+    //             } else {
+    //                 $startDate = \Carbon\Carbon::now()->startOfYear()->toDateString();
+    //                 $endDate = \Carbon\Carbon::now()->endOfYear()->toDateString();
+    //                 $request->periode = $startDate . " / " . $endDate;
+    //                 $request->periode_appSo = $startDate . " / " . $endDate;
+    //                 $request->periode_so_cencle = $startDate . " / " . $endDate;
+    //                 $request->periode_so_revisi = $startDate . " / " . $endDate;
+    //             }
+
+    //             if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle') || $request->has('term_revisi')) {
+    //                 $inCriteria = [];
+
+    //                 $custList = Customer::where('fid_group', $memberToko->fid_group)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                 $addressList = Customer::where('fid_group', $memberToko->fid_group)->where('alamat', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                 // approve SO
+    //                 $custList_app_so = Customer::where('fid_group', $memberToko->fid_group)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                 $AppvAddressList = Customer::where('fid_group', $memberToko->fid_group)->where('alamat', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                 // cencel SO
+    //                 $custList_cencel_so = Customer::where('fid_group', $memberToko->fid_group)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+    //                 $CencelAddressList = Customer::where('fid_group', $memberToko->fid_group)->where('alamat', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                 // sales
+    //                 if (count($custList) > 0) {
+    //                     $salesBasedOnCustomer = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
+    //                     foreach ($salesBasedOnCustomer as $cus) {
+    //                         array_push($inCriteria, $cus->id);
+    //                     }
+    //                 }
+
+    //                 if (count($addressList) > 0) {
+    //                     $salesBasedOnAlamat = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $addressList)->get();
+    //                     foreach ($salesBasedOnAlamat as $cus) {
+    //                         array_push($inCriteria, $cus->id);
+    //                     }
+    //                 }
+
+    //                 // approve
+    //                 if (count($custList_app_so) > 0) {
+    //                     $AppvBasedOnCustomer = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
+    //                     foreach ($AppvBasedOnCustomer as $cus) {
+    //                         array_push($inCriteria, $cus->id);
+    //                     }
+    //                 }
+
+    //                 if (count($AppvAddressList) > 0) {
+    //                     $AppvBasedOnAlamat = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $AppvAddressList)->get();
+    //                     foreach ($salesBasedOnAlamat as $cus) {
+    //                         array_push($inCriteria, $cus->id);
+    //                     }
+    //                 }
+
+    //                 // Cencel
+    //                 if (count($custList_cencel_so) > 0) {
+    //                     $CencleBasedOnCustomer = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencel_so)->get();
+    //                     foreach ($CencleBasedOnCustomer as $cus) {
+    //                         array_push($inCriteria, $cus->id);
+    //                     }
+    //                 }
+
+
+    //                 if (count($CencelAddressList) > 0) {
+    //                     $cencleBasedOnAlamat = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $CencelAddressList)->get();
+    //                     foreach ($cencleBasedOnAlamat as $cus) {
+    //                         array_push($inCriteria, $cus->id);
+    //                     }
+    //                 }
+
+
+    //                 // sales
+    //                 $salesBasedOnKeterangan = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                 foreach ($salesBasedOnKeterangan as $ket) {
+    //                     array_push($inCriteria, $ket->id);
+    //                 }
+
+    //                 $salesBasedOnNoFak = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                 foreach ($salesBasedOnNoFak as $fak) {
+    //                     array_push($inCriteria, $fak->id);
+    //                 }
+
+    //                 $salesBasedOnJenis = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                 foreach ($salesBasedOnJenis as $jns) {
+    //                     array_push($inCriteria, $jns->id);
+    //                 }
+
+    //                 $productList = [];
+    //                 $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
+    //                 $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->where('fid_group', $memberToko->fid_group)->get(['fid_barang']);
+    //                 foreach ($masterProduct as $mp) {
+    //                     array_push($productList, $mp->id);
+    //                 }
+    //                 foreach ($masterAlias as $ma) {
+    //                     array_push($productList, $ma->fid_barang);
+    //                 }
+
+    //                 if ($memberToko->fid_group == 2) {
+
+    //                     //dd($productList, $salesBasedOnProduct);
+
+    //                 }
+
+    //                 $productList = array_unique($productList);
+
+    //                 $salesBasedOnProduct = DB::table('penjualan_detail')
+    //                     ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
+    //                     ->where('penjualan.fid_group', $memberToko->fid_group)
+    //                     ->whereIn('penjualan_detail.fid_barang', $productList)
+    //                     ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
+    //                     ->get(['penjualan.id']);
+
+    //                 foreach ($salesBasedOnProduct as $sp) {
+    //                     array_push($inCriteria, $sp->fid_penjualan);
+    //                 }
+
+    //                 // approve
+    //                 $AppvBasedOnKeterangan = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                 foreach ($AppvBasedOnKeterangan as $ket) {
+    //                     array_push($inCriteria, $ket->id);
+    //                 }
+
+    //                 $AppvBasedOnNoFak = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                 foreach ($AppvBasedOnNoFak as $fak) {
+    //                     array_push($inCriteria, $fak->id);
+    //                 }
+
+
+    //                 // cencle
+    //                 $CencleBasedOnKeterangan = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+    //                 foreach ($CencleBasedOnKeterangan as $ket) {
+    //                     array_push($inCriteria, $ket->id);
+    //                 }
+
+    //                 $CencleBasedOnNoFak = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+    //                 foreach ($CencleBasedOnNoFak as $fak) {
+    //                     array_push($inCriteria, $fak->id);
+    //                 }
+
+    //                 // revisi
+
+    //                 $revisiOnNOFak = PengajuanKoreksiPenjualan::where('fid_group', $memberToko->fid_group)->where('no_faktur', 'LIKE', "%" . $request->term_revisi . "%")->get(['id']);
+    //                 foreach ($revisiOnNOFak as $fak) {
+    //                     array_push($inCriteria, $fak->id);
+    //                 }
+
+    //                 $inCriteria = array_unique($inCriteria);
+    //                 $sales = $sales->whereIn('id', $inCriteria);
+    //                 $aprovSO = $aprovSO->whereIn('id', $inCriteria);
+    //                 $SOCencel = $SOCencel->whereIn('id', $inCriteria);
+    //                 $RevisiSO = $RevisiSO->whereIn('id', $inCriteria);
+    //             }
+
+
+    //             if ($memberToko->fid_group == 2) {
+    //                 //dd($startDate, $endDate);
+
+    //             }
+
+    //             $sales = $sales->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+    //             $aprovSO = $aprovSO->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+    //             $SOCencel = $SOCencel->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+    //             $RevisiSO = $RevisiSO->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+
+    //             if ($request->has('jenis_pembayaran')) {
+    //                 if ($request->jenis_pembayaran == 1) {
+    //                     $sales = $sales->where('status', 'Belum dibayar');
+    //                 }
+    //                 if ($request->jenis_pembayaran == 2) {
+    //                     $sales = $sales->where('status', 'Kurang bayar');
+    //                 }
+    //                 if ($request->jenis_pembayaran == 3) {
+    //                     $sales = $sales->where('status', 'Lunas ( Menunggu Verifikasi )');
+    //                 }
+    //                 if ($request->jenis_pembayaran == 4) {
+    //                     $sales = $sales->where('status', 'Lunas');
+    //                 }
+    //             }
+
+    //             if ($request->has('sInv')) {
+    //                 if ($request->sInv == "ASC") {
+    //                     $sales = $sales->orderBy('no_faktur', 'ASC');
+    //                 } else if ($request->sInv == "DESC") {
+    //                     $sales = $sales->orderBy('no_faktur', 'DESC');
+    //                 }
+    //             }
+    //             if ($request->has('sTanggal')) {
+    //                 if ($request->sTanggal == "ASC") {
+    //                     $sales = $sales->orderBy('tanggal', 'ASC');
+    //                 } else if ($request->sTanggal == "DESC") {
+    //                     $sales = $sales->orderBy('tanggal', 'DESC');
+    //                 }
+    //             }
+    //             if ($request->has('sNominal')) {
+    //                 if ($request->sNominal == "ASC") {
+    //                     $sales = $sales->orderBy('grand_total', 'ASC');
+    //                 } else if ($request->sNominal == "DESC") {
+    //                     $sales = $sales->orderBy('grand_total', 'DESC');
+    //                 }
+    //             }
+
+    //             if (!$request->has('sInv') && !$request->has('sTanggal') && !$request->has('sNominal')) {
+    //                 $sales = $sales->orderBy('tanggal', 'desc')->orderBy('id', 'desc');
+    //             }
+
+    //             if ($request->sTanggal == "none" && $request->sNominal == "none" && $request->sInv == "none") {
+    //                 $sales = $sales->orderBy('tanggal', 'DESC')->orderBy('id', 'DESC');
+    //             }
+
+
+    //             $aprovSO = $aprovSO->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+    //             $SOCencel = $SOCencel->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+    //             $RevisiSO = $RevisiSO->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+
+    //             $totalQuery = $sales->sum('grand_total');
+
+    //             $sales = $sales->paginate(100)->withQueryString();
+
+    //             return view('dashboard.salse.index-sales', compact('sales', 'aprovSO', 'SOCencel', 'metodeList', 'totalQuery', 'RevisiSO'));
+    //         }
+    //     } else {
+    //         $metodeList = MetodePembayaran::where('deleted', 0)->orderBy('id', 'DESC')->get();
+    //         $sales = Penjualan::where('approval', '1')->where('batal', '0');
+    //         $aprovSO = Penjualan::where('approval', '0')->where('batal', '1');
+    //         $SOCencel = Penjualan::where('batal', '1')->where('approval', '1');
+
+
+
+    //         $listGroup = GroupToko::all();
+
+
+    //         if ($request->has('periode') || $request->has('periode_appSo') || $request->has('periode_so_cencle')) {
+
+    //             if ($request->has('periode')) $periode = $request->periode;
+    //             if ($request->has('periode_appSo')) $periode = $request->periode_appSo;
+    //             if ($request->has('periode_so_cencle')) $periode = $request->periode_so_cencle;
+    //             if ($request->has('periode_so_revisi')) $periode = $request->periode_so_revisi;
+
+    //             $periode = explode(" / ", $periode);
+    //             $startDate = $periode[0];
+    //             $endDate = $periode[1];
+    //         } else {
+    //             $startDate = \Carbon\Carbon::now()->startOfYear()->toDateString();
+    //             $endDate = \Carbon\Carbon::now()->endOfYear()->toDateString();
+    //             $request->periode || $request->periode_appSo ||  $request->periode_so_cencle || $request->periode_so_revisi = $startDate . " / " . $endDate;
+
+    //         }
+
+    //         $sales = $sales->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+    //         $aprovSO = $aprovSO->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+    //         $SOCencel = $SOCencel->where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+    //         $RevisiSO = PengajuanKoreksiPenjualan::where('tanggal', '>=', $startDate)->where('tanggal', '<=', $endDate);
+
+    //         if ($request->has('jenis_pembayaran')) {
+    //             if ($request->jenis_pembayaran == 1) {
+    //                 $sales = $sales->where('status', 'Belum dibayar');
+    //             }
+    //             if ($request->jenis_pembayaran == 2) {
+    //                 $sales = $sales->where('status', 'Kurang bayar');
+    //             }
+    //             if ($request->jenis_pembayaran == 3) {
+    //                 $sales = $sales->where('status', 'Lunas ( Menunggu Verifikasi )');
+    //             }
+    //             if ($request->jenis_pembayaran == 4) {
+    //                 $sales = $sales->where('status', 'Lunas');
+    //             }
+
+    //             $aprovSO = $aprovSO->where('status', 'Belum dibayar');
+    //             $SOCencel = $SOCencel->where('status', 'Belum dibayar');
+    //         }
+
+    //         if ($request->has('group_toko')) {
+    //             if ($request->group_toko !== '0') {
+
+    //                 $sales = $sales->where('fid_group', $request->group_toko);
+    //                 $aprovSO = $aprovSO->where('fid_group', $request->group_toko);
+    //                 $SOCencel = $SOCencel->where('fid_group', $request->group_toko);
+
+    //                 // dd($aprovSO->get());
+
+    //                 if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle') || $request->has('term_revisi')) {
+    //                     $inCriteria = [];
+
+    //                     $custList = Customer::where('fid_group', $request->group_toko)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                     $custList_app_so = Customer::where('fid_group', $request->group_toko)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                     $custList_cencle_so = Customer::where('fid_group', $request->group_toko)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                     // sales
+    //                     if (count($custList) > 0) {
+    //                         $salesBasedOnCustomer = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
+    //                         foreach ($salesBasedOnCustomer as $cus) {
+    //                             array_push($inCriteria, $cus->id);
+    //                         }
+    //                     }
+
+    //                     // Approve
+    //                     if (count($custList_app_so) > 0) {
+    //                         $AppvBasedOnCustomer = Penjualan::where('fid_group', $request->group_toko)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
+    //                         foreach ($AppvBasedOnCustomer as $cus) {
+    //                             array_push($inCriteria, $cus->id);
+    //                         }
+    //                     }
+
+    //                     // Cancel
+    //                     if (count($custList_cencle_so) > 0) {
+    //                         $CancleBasedOnCustomer = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle_so)->get();
+    //                         foreach ($CancleBasedOnCustomer as $cus) {
+    //                             array_push($inCriteria, $cus->id);
+    //                         }
+    //                     }
+
+
+    //                     // sales
+    //                     $salesBasedOnKeterangan = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                     foreach ($salesBasedOnKeterangan as $ket) {
+    //                         array_push($inCriteria, $ket->id);
+    //                     }
+
+    //                     $salesBasedOnNoFak = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                     foreach ($salesBasedOnNoFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+    //                     $salesBasedOnJenis = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                     foreach ($salesBasedOnJenis as $jns) {
+    //                         array_push($inCriteria, $jns->id);
+    //                     }
+
+    //                     $productList = [];
+    //                     $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
+    //                     $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->where('fid_group', $request->group_toko)->get(['fid_barang']);
+    //                     foreach ($masterProduct as $mp) {
+    //                         array_push($productList, $mp->id);
+    //                     }
+    //                     foreach ($masterAlias as $ma) {
+    //                         array_push($productList, $ma->fid_barang);
+    //                     }
+
+
+    //                     $productList = array_unique($productList);
+
+    //                     $salesBasedOnProduct = DB::table('penjualan_detail')
+    //                         ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
+    //                         ->where('penjualan.fid_group', $request->group_toko)
+    //                         ->whereIn('penjualan_detail.fid_barang', $productList)
+    //                         ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
+    //                         ->get(['penjualan.id']);
+
+    //                     foreach ($salesBasedOnProduct as $sp) {
+    //                         array_push($inCriteria, $sp->fid_penjualan);
+    //                     }
+
+    //                     // approve
+    //                     $AppvBasedOnKeterangan = Penjualan::where('fid_group', $request->group_toko)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+
+    //                     foreach ($AppvBasedOnKeterangan as $ket) {
+    //                         array_push($inCriteria, $ket->id);
+    //                     }
+
+    //                     $AppvBasedOnNoFak = Penjualan::where('fid_group', $request->group_toko)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+
+    //                     foreach ($AppvBasedOnNoFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+
+    //                     // cencle
+
+    //                     $CencleBasedOnKeterangan = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                     foreach ($CencleBasedOnKeterangan as $ket) {
+    //                         array_push($inCriteria, $ket->id);
+    //                     }
+
+    //                     $CencleBasedOnNoFak = Penjualan::where('fid_group', $request->group_toko)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                     foreach ($CencleBasedOnNoFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+    //                     //revisi
+    //                     $revisiOnNOFak = PengajuanKoreksiPenjualan::where('fid_group', $request->group_toko)->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+    //                     foreach ($revisiOnNOFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+
+    //                     $inCriteria = array_unique($inCriteria);
+
+    //                     $sales = $sales->whereIn('id', $inCriteria);
+    //                     $aprovSO = $aprovSO->whereIn('id', $inCriteria);
+    //                     $SOCencel = $SOCencel->whereIn('id', $inCriteria);
+    //                     $RevisiSO = $RevisiSO->whereIn('id',$inCriteria);
+    //                 }
+    //             } else {
+    //                 $sales = $sales->whereNot('fid_group', 2);
+    //                 $aprovSO = $aprovSO->whereNot('fid_group', 2);
+    //                 $SOCencel = $SOCencel->whereNot('fid_group', 2);
+    //                 $RevisiSO = $RevisiSO->whereNot('fid_group', 2);
+
+    //                 if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle') || $request->has('term_revisi')) {
+    //                     $inCriteria = [];
+    //                     $custList = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                     $custList_app_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                     $custList_cencle_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+    //                     // sales
+    //                     if (count($custList) > 0) {
+    //                         $salesBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
+    //                         foreach ($salesBasedOnCustomer as $cus) {
+    //                             array_push($inCriteria, $cus->id);
+    //                         }
+    //                     }
+    //                     // Approve
+    //                     if (count($custList_app_so) > 0) {
+    //                         $AppvBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
+    //                         foreach ($AppvBasedOnCustomer as $cus) {
+    //                             array_push($inCriteria, $cus->id);
+    //                         }
+    //                     }
+    //                     // cencle
+    //                     if (count($custList_cencle_so) > 0) {
+    //                         $CencleBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle_so)->get();
+    //                         foreach ($CencleBasedOnCustomer as $cus) {
+    //                             array_push($inCriteria, $cus->id);
+    //                         }
+    //                     }
+
+    //                     // sales
+    //                     $salesBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                     foreach ($salesBasedOnKeterangan as $ket) {
+    //                         array_push($inCriteria, $ket->id);
+    //                     }
+
+    //                     $salesBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                     foreach ($salesBasedOnNoFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+    //                     $salesBasedOnJenis = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                     foreach ($salesBasedOnJenis as $jns) {
+    //                         array_push($inCriteria, $jns->id);
+    //                     }
+
+    //                     $productList = [];
+    //                     $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
+    //                     $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->get(['fid_barang']);
+    //                     foreach ($masterProduct as $mp) {
+    //                         array_push($productList, $mp->id);
+    //                     }
+    //                     foreach ($masterAlias as $ma) {
+    //                         array_push($productList, $ma->fid_barang);
+    //                     }
+
+
+    //                     $productList = array_unique($productList);
+
+    //                     $salesBasedOnProduct = DB::table('penjualan_detail')
+    //                         ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
+    //                         ->whereNot('penjualan.fid_group', 2)
+    //                         ->whereIn('penjualan_detail.fid_barang', $productList)
+    //                         ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
+    //                         ->get(['penjualan.id']);
+
+    //                     foreach ($salesBasedOnProduct as $sp) {
+    //                         array_push($inCriteria, $sp->fid_penjualan);
+    //                     }
+
+    //                     // approve
+    //                     $AppvBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+
+    //                     foreach ($AppvBasedOnKeterangan as $ket) {
+    //                         array_push($inCriteria, $ket->id);
+    //                     }
+
+    //                     $AppvBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+
+    //                     foreach ($AppvBasedOnNoFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+
+    //                     // cencle
+    //                     $CencleBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                     foreach ($CencleBasedOnKeterangan as $ket) {
+    //                         array_push($inCriteria, $ket->id);
+    //                     }
+
+    //                     $CencleBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                     foreach ($CencleBasedOnNoFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+    //                       //revisi
+    //                     $revisiOnNOFak = PengajuanKoreksiPenjualan::where('fid_group', 2)->where('no_faktur', 'LIKE', "%" . $request->term_revisi . "%")->get(['id']);
+    //                     foreach ($revisiOnNOFak as $fak) {
+    //                         array_push($inCriteria, $fak->id);
+    //                     }
+
+
+    //                     $inCriteria = array_unique($inCriteria);
+
+    //                     $sales = $sales->whereIn('id', $inCriteria);
+    //                     $aprovSO = $aprovSO->whereIn('id', $inCriteria);
+    //                     $SOCencel = $SOCencel->whereIn('id', $inCriteria);
+    //                     $RevisiSO = $RevisiSO->whereIn('id', $inCriteria);
+    //                 }
+    //             }
+    //         } else {
+    //             if ($request->has('term') || $request->has('term_app_So') || $request->has('term_cencle') || $request->has('term_revisi')) {
+    //                 $inCriteria = [];
+    //                 $custList = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term . "%")->get(['id']);
+    //                 $custList_app_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+    //                 $custList_cencle_so = Customer::whereNot('fid_group', 2)->where('nama_customer', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                 if (count($custList) > 0) {
+    //                     $salesBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->whereIn('fid_customer', $custList)->get();
+    //                     foreach ($salesBasedOnCustomer as $cus) {
+    //                         array_push($inCriteria, $cus->id);
+    //                     }
+    //                 }
+    //                 // Approve
+    //                 if (count($custList_app_so) > 0) {
+    //                     $AppvBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->whereIn('fid_customer', $custList_app_so)->get();
+    //                     foreach ($AppvBasedOnCustomer as $cus) {
+    //                         array_push($inCriteria, $cus->id);
+    //                     }
+    //                 }
+    //                 // cencle
+    //                 if (count($custList_cencle_so) > 0) {
+    //                     $CencleBasedOnCustomer = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->whereIn('fid_customer', $custList_cencle_so)->get();
+    //                     foreach ($CencleBasedOnCustomer as $cus) {
+    //                         array_push($inCriteria, $cus->id);
+    //                     }
+    //                 }
+
+    //                 $salesBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('keterangan', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                 foreach ($salesBasedOnKeterangan as $ket) {
+    //                     array_push($inCriteria, $ket->id);
+    //                 }
+
+    //                 $salesBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('no_faktur', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                 foreach ($salesBasedOnNoFak as $fak) {
+    //                     array_push($inCriteria, $fak->id);
+    //                 }
+
+    //                 $salesBasedOnJenis = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '0')->where('jenis_transaksi', 'LIKE', "%" . $request->term . "%")->get(['id']);
+
+    //                 foreach ($salesBasedOnJenis as $jns) {
+    //                     array_push($inCriteria, $jns->id);
+    //                 }
+
+    //                 $productList = [];
+    //                 $masterProduct = Product::where('nama_barang', 'LIKE', '%' . $request->term . '%')->get(['id']);
+    //                 $masterAlias = Barang_Alias::where('alias', 'LIKE', '%' . $request->term . '%')->get(['fid_barang']);
+    //                 foreach ($masterProduct as $mp) {
+    //                     array_push($productList, $mp->id);
+    //                 }
+    //                 foreach ($masterAlias as $ma) {
+    //                     array_push($productList, $ma->fid_barang);
+    //                 }
+
+
+    //                 $productList = array_unique($productList);
+
+    //                 $salesBasedOnProduct = DB::table('penjualan_detail')
+    //                     ->join('penjualan', 'penjualan_detail.fid_penjualan', '=', 'penjualan.id')
+    //                     ->whereNot('penjualan.fid_group', 2)
+    //                     ->whereIn('penjualan_detail.fid_barang', $productList)
+    //                     ->select('penjualan.id', 'penjualan_detail.fid_barang', 'penjualan_detail.fid_penjualan')
+    //                     ->get(['penjualan.id']);
+
+    //                 foreach ($salesBasedOnProduct as $sp) {
+    //                     array_push($inCriteria, $sp->fid_penjualan);
+    //                 }
+
+    //                 // approve
+    //                 $AppvBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+
+    //                 foreach ($AppvBasedOnKeterangan as $ket) {
+    //                     array_push($inCriteria, $ket->id);
+    //                 }
+
+    //                 $AppvBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '0')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_app_So . "%")->get(['id']);
+
+    //                 foreach ($AppvBasedOnNoFak as $fak) {
+    //                     array_push($inCriteria, $fak->id);
+    //                 }
+
+
+    //                 // cencle
+    //                 $CencleBasedOnKeterangan = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('keterangan', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                 foreach ($CencleBasedOnKeterangan as $ket) {
+    //                     array_push($inCriteria, $ket->id);
+    //                 }
+
+    //                 $CencleBasedOnNoFak = Penjualan::whereNot('fid_group', 2)->where('approval', '1')->where('batal', '1')->where('no_faktur', 'LIKE', "%" . $request->term_cencle . "%")->get(['id']);
+
+    //                 foreach ($CencleBasedOnNoFak as $fak) {
+    //                     array_push($inCriteria, $fak->id);
+    //                 }
+
+
+    //                 //revisi
+    //                   $revisiOnNOFak = PengajuanKoreksiPenjualan::where('fid_group', 2)->where('no_faktur', 'LIKE', "%" . $request->term_revisi . "%")->get(['id']);
+    //                   foreach ($revisiOnNOFak as $fak) {
+    //                       array_push($inCriteria, $fak->id);
+    //                   }
+
+
+    //                 $inCriteria = array_unique($inCriteria);
+
+    //                 $sales = $sales->whereIn('id', $inCriteria);
+    //                 $aprovSO = $aprovSO->whereIn('id', $inCriteria);
+    //                 $SOCencel = $SOCencel->whereIn('id', $inCriteria);
+    //                 $RevisiSO = $RevisiSO->whereIn('id', $inCriteria);
+
+    //             }
+    //         }
+
+
+    //         if ($request->has('sInv')) {
+    //             if ($request->sInv == "ASC") {
+    //                 $sales = $sales->orderBy('no_faktur', 'ASC');
+    //             } else if ($request->sInv == "DESC") {
+    //                 $sales = $sales->orderBy('no_faktur', 'DESC');
+    //             }
+    //         }
+    //         if ($request->has('sTanggal')) {
+    //             if ($request->sTanggal == "ASC") {
+    //                 $sales = $sales->orderBy('tanggal', 'ASC');
+    //             } else if ($request->sTanggal == "DESC") {
+    //                 $sales = $sales->orderBy('tanggal', 'DESC');
+    //             }
+    //         }
+    //         if ($request->has('sNominal')) {
+    //             if ($request->sNominal == "ASC") {
+    //                 $sales = $sales->orderBy('grand_total', 'ASC');
+    //             } else if ($request->sNominal == "DESC") {
+    //                 $sales = $sales->orderBy('grand_total', 'DESC');
+    //             }
+    //         }
+
+    //         if (!$request->has('sInv') && !$request->has('sTanggal') && !$request->has('sNominal')) {
+    //             $sales = $sales->orderBy('tanggal', 'desc')->orderBy('id', 'desc');
+    //         }
+
+    //         if ($request->sTanggal == "none" && $request->sNominal == "none" && $request->sInv == "none") {
+    //             $sales = $sales->orderBy('tanggal', 'DESC')->orderBy('id', 'DESC');
+    //         }
+    //         $aprovSO = $aprovSO->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+    //         $SOCencel = $SOCencel->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+    //         $RevisiSO = $RevisiSO->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+
+    //         $totalQuery = $sales->sum('grand_total');
+    //         $sales = $sales->paginate(100)->withQueryString();
+    //         // dd($aprovSO);
+
+    //         return view('dashboard.salse.index-sales', compact('sales', 'aprovSO', 'SOCencel', 'metodeList', 'listGroup', 'totalQuery', 'RevisiSO'));
+    //     }
+    // }
+}

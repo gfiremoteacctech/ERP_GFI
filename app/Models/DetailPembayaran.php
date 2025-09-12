@@ -9,19 +9,7 @@ class DetailPembayaran extends Model
 {
     use HasFactory;
     protected $table = 'penjualan_pembayaran';
-    protected $fillable = [
-        'fid_penjualan',
-        'tanggal',
-        'type_pembayaran',
-        'total',
-        'total_ppn',
-        'total_bayar',
-        'keterangan',
-        'dipriksa',
-        'created_by',
-        'updated_by',
-
-    ];
+    protected $guarded = [];
 
     public $timestamp = true;
     

@@ -166,7 +166,7 @@
                                 <div class="btn-term" id="term-btn" data-id="{{ $penjualan->id }}">
                                     <span>term</span>
                                 </div>
-                                <div class="btn-delete" data-id="{{ $penjualan->id }}">
+                                <div class="btn-delete" data-id="{{ $penjualan->id }}" content="{{$penjualan->no_faktur}}">
                                     <img src="{{ asset('Assets/icon/icon _trash_.png') }}" alt="">
                                 </div>
 
@@ -359,13 +359,14 @@
         <div class="card-content-display" style="height: 500px">
              <div class="header-display">
 				<div class="button-section-display">
-                    <form class="date_search">
+                    
+                     <form class="date_search">
                         {{-- <input type="hidden" name="mode" value="main"/> --}}
                         <div class="tanggal">
-                            <input type="text" class="dpicker periodPicker" name="periode_appSo" id="datePicker4"  @if(request()->has('periode_appSo')) value="{{request()->periode_appSo}}" @endif>
+                            <input type="text" class="dpicker periodPicker" name="periode_so_revisi" id="datePicker4"  @if(request()->has('periode_so_revisi')) value="{{request()->periode_appSo}}" @endif>
                         </div>
                         <div class="filter-search-field">
-                            <input type="text" class="term-keyword" name="term_app_So" id="term_app_So" @if(request()->has('term_app_So')) value="{{request()->term_app_So}}" @endif placeholder="Cari nama/keterangan/no invoice"/>
+                            <input type="text" class="term-keyword" name="term_revisi" id="term_app_So" @if(request()->has('term_revisi')) value="{{request()->term_app_So}}" @endif placeholder="Cari nama/keterangan/no invoice"/>
                         </div>
                         <button class="date-filter-btn" type="submit">Cari</button>
                     </form>
@@ -374,7 +375,7 @@
 
             </div>
 
-            <div class="table-data">
+            <div class="table-data"  style="height: 440px; overflow:scroll">
                 @php $no=1; @endphp
                 <table id="data-table" class="data">
                     <tr class="header-table">
@@ -663,11 +664,17 @@
     <div class="position-card">
         <div class="card-form">
             <div class="input-req-cencel">
+               <div class="header-card">
                 <label for="">Alasan Pembatalan</label>
+                <span class="invoice" content="">
+
+                </span>
+               </div>
+                
                 <textarea name="alasan_pembatalan" class="pembatalan" cols="30" rows="10"></textarea>
             </div>
             <div class="action-send">
-                <div class="btn-send" idx="">
+                <div class="btn-send" idx=""  tgt="">
                     Kirim permintaan
                 </div>
                 <div class="btn-request-revisi" idx="" style="display:none">
@@ -872,6 +879,16 @@
         $('#datePicker1').val(startPeriode + ' / ' + endPeriode);
        
     @endif
+    @if(request()->has('periode_so_revisi'))
+        var dt = new Date();
+        //var startDt = new Date(dt.getFullYear(),0,1);
+        var startDt = new Date(2024,0,1);
+        var endDt = new Date(dt.getFullYear(),11,31);
+        var startPeriode = moment(startDt.toISOString()).format('YYYY-MM-DD');
+        var endPeriode = moment(endDt.toISOString()).format('YYYY-MM-DD');
+        $('#datePicker4').val(startPeriode + ' / ' + endPeriode);
+       
+    @endif
 
    $(()=>{
 
@@ -1034,7 +1051,10 @@
 
         $('.btn-delete').on('click', function(e){
             var idx = $(this).attr('data-id');
-            $('.container-popup-cencelPO .btn-send').attr('idx', idx);
+            let invoice = $(this).attr('content');
+            let $target = $('.container-popup-cencelPO');
+            $target.find('.invoice').text(invoice).attr('content', invoice);
+            $('.container-popup-cencelPO .btn-send').attr('idx', idx).attr('tgt','penjualan');
             $('.container-popup-cencelPO').removeClass('close-hide').addClass('show');
         });
 
@@ -1044,17 +1064,27 @@
             let $tgt_txt = $('.input-req-cencel label');
             $tgt_txt.text('Alasan revisi')
             $('.container-popup-cencelPO .btn-send').hide();
-            $('.container-popup-cencelPO .btn-request-revisi').attr('idx', idx).show();
+            $('.container-popup-cencelPO .btn-request-revisi').attr('idx', idx).attr('tgt','revisi').show();
             $('.container-popup-cencelPO').removeClass('close-hide').addClass('show');
         });
 
         $('.btn-cencel').on('click', function(e){
+            $('.container-popup-cencelPO .btn-send').attr('idx','');
             $('.container-popup-cencelPO').removeClass('show').addClass('close-hide');
         });
 
+
+        // delete Payment
+        $('body').on('click', '.delete-payment', function(){
+            var idx = $(this).attr('data-id');
+            $('.container-popup-cencelPO .btn-send').attr('idx', idx).attr('tgt','payment');
+            $('.container-popup-cencelPO').removeClass('close-hide').addClass('show');
+        })
+
         $('.action-send .btn-send').on('click', function(e){
-            var id = $(this).attr('idx');
-            requestCencel(id);
+            let id = $(this).attr('idx');
+            let tgt = $(this).attr('tgt')
+            requestCencel(id,tgt);
         })
         
         $('.action-btn .btn-term').on('click', function(){
@@ -1245,23 +1275,47 @@
             console.log('calendar clicked');
         });
 
-        function requestCencel(idx){
+        function requestCencel(idx,tgt){
             obj = {};
             var pesan = $('.input-req-cencel textarea.pembatalan').val();
-            var URL = "{{ route('cencel-SO','') }}";
-            baseURL = URL + '/' + idx;
+            let URL = '';
+            if (tgt === 'penjualan') {
+                URL = "{{ route('cencel-SO', '') }}";
+                URL = URL + '/' + idx;
+            } else if (tgt === 'payment') {
+                URL = "{{ route('delete.payment') }}";
+            } else {
+                // Hentikan eksekusi jika content tidak valid
+                alert('Tipe konten tidak valid!');
+                console.error('Tipe konten tidak dikenali:', tgt);
+                return; // <-- Penting
+            }
+                    
 
             obj['alasan_pembatalan'] = pesan;
+
+            if(tgt == 'payment'){
+                obj['id_payment'] = idx;
+            }
+            
             obj["_token"] = "{{ csrf_token() }}";
 
+            console.log(URL);
+
             $.ajax({
-                url: baseURL,
-                method: 'post',
+                url: URL,
+                method: 'POST',
                 type: 'JSON',
                 data:obj,
                 success: function(data){
                     console.log(data);
-                    alert('Tunggu Aproval Supervisor');
+                    if(tgt == 'penjualan'){
+                        alert('Tunggu Aproval Supervisor');
+                    }
+                    if(tgt == 'payment'){
+                        alert('payment berhasil di hapus');
+                    }
+                    
                     window.location.reload();
                 },
 
@@ -1556,6 +1610,7 @@
                             "<td class='tbl-td-body-payment'><div class='p-kw-form'><a href='{{route('kwitansi', '')}}/"+item.id+"'>Kwitansi</a></div>"+
                             "<div data-id="+ item.id +" class='p-kw-form confirm-payment' style='margin-top:5px;'> Konfirmasi </div>" +
                             "<div data-id="+ item.id +" class='p-kw-form btn-warning edit-payment' style='margin-top:5px;'> Edit </div>" +
+                            "<div data-id="+ item.id +" class='p-kw-form btn-danger delete-payment' style='margin-top:5px;'> Delete </div>" +
                             "</td>"
                             @else
                             "<td class='tbl-td-body-payment'><div class='p-kw-form'><a href='{{route('kwitansi', '')}}/"+item.id+"'>Kwitansi</a></div></td>"

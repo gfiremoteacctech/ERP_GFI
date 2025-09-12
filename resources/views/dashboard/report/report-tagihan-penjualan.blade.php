@@ -75,13 +75,14 @@
 				            @php
 				                $nominal = $li->sisaPembayaran();
                                 $totalBayar = 0;
-                                foreach($li->listPembayaran as $bayar){
+                                $validPayments = $li->listPembayaran->where('deleted', 0);
+                                foreach($validPayments as $bayar){
                                     $totalBayar = $totalBayar + $bayar->total_bayar;
                                 }
 				                $transaction = $transaction + $nominal;
 				                $totalSales = $totalSales + $li->grand_total;
                                 $totalPaid = $totalPaid + $totalBayar;
-                                $paymentRow = count($li->listPembayaran);
+                                $paymentRow = count($validPayments);
                                 if($paymentRow == 0){
                                     $paymentRow = 1;
                                 }
@@ -98,15 +99,18 @@
                                 <td class="body-row right-al" rowspan="{{$paymentRow}}" >{{ number_format( $li->grand_total , 0, ',','.') }}</td>
                                 <td class="body-row right-al" rowspan="{{$paymentRow}}" >{{ number_format( $li->grand_total - $totalBayar , 0, ',','.') }}</td>
                                 @if($totalBayar > 0)
-                                <td class="body-row">{{ \Carbon\Carbon::parse($li->listPembayaran[0]->tanggal)->isoFormat('DD-MM-YYYY') }}</td>
-                                <td class="body-row">{{ $li->listPembayaran[0]->namaPembayaran->nama_metode }}</td>
-                                <td class="body-row right-al">{{ number_format( $li->listPembayaran[0]->total_bayar , 0, ',','.') }}</td>
+                                @php
+                                    $firstValidPayment = $validPayments->first();
+                                @endphp
+                                <td class="body-row">{{ \Carbon\Carbon::parse($firstValidPayment->tanggal)->isoFormat('DD-MM-YYYY') }}</td>
+                                <td class="body-row">{{ $firstValidPayment->namaPembayaran->nama_metode }}</td>
+                                <td class="body-row right-al">{{ number_format( $firstValidPayment->total_bayar , 0, ',','.') }}</td>
                                 @else
                                 <td class="body-row center-al" rowspan="{{$paymentRow}}" colspan="3">Belum Ada Pembayaran</td>
                                 @endif
 				            </tr>
 				            @if($totalBayar > 0)
-				                @foreach($li->listPembayaran as $k => $bayar)
+				                @foreach($validPayments as $k => $bayar)
                                     @if($k > 0)
                                     <tr class="body-table">
                                         <td class="body-row">{{ \Carbon\Carbon::parse($bayar->tanggal)->isoFormat('DD-MM-YYYY') }}</td>
