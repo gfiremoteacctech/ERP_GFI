@@ -1,7 +1,5 @@
 @php
-
     $member = App\Models\GroupMember::where('fid_user',  Auth()->user()->id)->first();
-
 @endphp
 <div class="sidebar">
     <div class="header">
@@ -607,117 +605,122 @@
                     </div>
                 </div>
             @endif
+
+            @if(Auth()->user()->role_admin->nama_role == 'Developer' || Auth()->user()->role_admin->nama_role == 'Director')
+            <div class="list-item {{ request()->routeIs('data.barang.custom') ? 'menu-active': '' }}">
+                <a href="{{ route('data.barang.custom') }}">
+                    <img src="{{ asset('Assets/icon/icon_faktur_.png') }}" alt="" class="icon-nan">
+                    <span class="name-item">Pembelian dari GFI</span>
+                </a>
+            </div>
+        @endif
         @endif
 
         @if (in_array(Auth()->user()->role_admin->nama_role , ['Finance','PIC','Marketing','Perpajakan','Developer']))
-        <div class="list-item {{ request()->routeIs('request.faktur') ? 'menu-active': '' }}">
-            <a href="{{ route('request.faktur') }}">
-                <img src="{{ asset('Assets/icon/icon_faktur_.png') }}" alt="" class="icon-nan">
-                <span class="name-item">Permintaan Faktur Pajak</span>
-            </a>
-        </div>
-        <div class="list-item {{ request()->routeIs('data.barang.custom') ? 'menu-active': '' }}">
-            <a href="{{ route('data.barang.custom') }}">
-                <img src="{{ asset('Assets/icon/icon_faktur_.png') }}" alt="" class="icon-nan">
-                <span class="name-item">Pembelian dari GFI</span>
-            </a>
-        </div>
+            <div class="list-item {{ request()->routeIs('request.faktur') ? 'menu-active': '' }}">
+                <a href="{{ route('request.faktur') }}">
+                    <img src="{{ asset('Assets/icon/icon_faktur_.png') }}" alt="" class="icon-nan">
+                    <span class="name-item">Permintaan Faktur Pajak</span>
+                </a>
+            </div>
+            
         @endif
         
         @if(Auth()->user()->role_admin->nama_role !== 'Perpajakan')
-		<div class="dropdown" id="drdw-lap">
-            <div class="list-item">
-				<span class="icon-box">
-					<img src="{{ asset('Assets/icon/icon _clipboard list_ blue.png') }}" alt="" class="icon-nan"/>
-                </span>
-				<span class="name-item">Laporan</span>
-                <img src="{{ asset('Assets/icon/icon _chevron down.png') }}" alt="" id="icon-dw"/>
-            </div>
-            <div class="sub-menu off" id="sub-item">
-                <a href="{{ route('report.kas') }}" class="{{ request()->routeIs('report.kas') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Laporan Kas
-                    </div>
-                </a>
-                <a href="{{ route('report.potongan-transaksi') }}" class="{{ request()->routeIs('report.potongan-transaksi') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-						Potongan transaksi
-                    </div>
-                </a>
+            <div class="dropdown" id="drdw-lap">
+                <div class="list-item">
+                    <span class="icon-box">
+                        <img src="{{ asset('Assets/icon/icon _clipboard list_ blue.png') }}" alt="" class="icon-nan"/>
+                    </span>
+                    <span class="name-item">Laporan</span>
+                    <img src="{{ asset('Assets/icon/icon _chevron down.png') }}" alt="" id="icon-dw"/>
+                </div>
+                <div class="sub-menu off" id="sub-item">
+                    <a href="{{ route('report.kas') }}" class="{{ request()->routeIs('report.kas') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Laporan Kas
+                        </div>
+                    </a>
+                    <a href="{{ route('report.potongan-transaksi') }}" class="{{ request()->routeIs('report.potongan-transaksi') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                            Potongan transaksi
+                        </div>
+                    </a>
 
-                <a href="{{ route('report.penjualan') }}" class="{{ request()->routeIs('report.penjualan') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Penjualan
-                    </div>
-                </a>
-                <a href="{{ route('report.penjualan.batal') }}" class="{{ request()->routeIs('report.penjualan.batal') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Penjualan Batal
-                    </div>
-                </a>
-                <a href="{{ route('report.penjualan.summary') }}" class="{{ request()->routeIs('report.penjualan.summary') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Penjualan &nbsp; Summary
-                    </div>
-                </a>
-                <a href="{{ route('report.penjualan.summary.non.ppn') }}" class="{{ request()->routeIs('report.penjualan.summary.non.ppn') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Penjualan &nbsp; Summary Non PPN
-                    </div>
-                </a>
-                <a href="{{ route('report.penjualan.summary.ppn') }}" class="{{ request()->routeIs('report.penjualan.summary.ppn') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Penjualan &nbsp; Summary + PPN
-                    </div>
-                </a>
-                <a href="{{ route('report.pembelian')}}" class="{{ request()->routeIs('report.pembelian') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Pembelian
-                    </div>
-                </a>
-                <a href="{{ route('report.pembelian.summary') }}" class="{{ request()->routeIs('report.pembelian.summary') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Pembelian Summary
-                    </div>
-                </a>
-                <a href="{{ route('report.piutang-bulanan','year='.\Carbon\Carbon::now()->year) }}" class="{{ request()->routeIs('report.piutang-bulanan') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Piutang Per-Bulan
-                    </div>
-                </a>
-                <a href="{{ route('report.piutang-mingguan','year='.\Carbon\Carbon::now()->year.'&month='.\Carbon\Carbon::now()->month) }}" class="{{ request()->routeIs('report.piutang-mingguan') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Piutang Per-Minggu
-                    </div>
-                </a>
-                <a href="{{ route('report.tagihan-penjualan')}}" class="{{ request()->routeIs('report.tagihan-penjualan') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Tagihan Penjualan
-                    </div>
-                </a>
-                <a href="{{ route('report.pelunasan.penjualan')}}" class="{{ request()->routeIs('report.tagihan-penjualan') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Laporan Pelunasan
-                    </div>
-                </a>
-                <a href="{{ route('report.pelunasan.penjualan.customer')}}" class="{{ request()->routeIs('report.tagihan-penjualan') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Laporan Pelunasan Customer
-                    </div>
-                </a>
-                <a href="{{ route('report.tagihan-pembelian') }}" class="{{ request()->routeIs('report.tagihan-pembelian') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Tagihan Pembelian
-                    </div>
-                </a>
-                <a href="{{ route('report.penjualan-barang') }}" class="{{ request()->routeIs('report.penjualan-barang') ? "sub-menu-act": '' }}">
-                    <div class="item-submenu">
-                       Penjualan Barang
-                    </div>
-                </a>
+                    <a href="{{ route('report.penjualan') }}" class="{{ request()->routeIs('report.penjualan') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Penjualan
+                        </div>
+                    </a>
+                    <a href="{{ route('report.penjualan.batal') }}" class="{{ request()->routeIs('report.penjualan.batal') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Penjualan Batal
+                        </div>
+                    </a>
+                    <a href="{{ route('report.penjualan.summary') }}" class="{{ request()->routeIs('report.penjualan.summary') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Penjualan &nbsp; Summary
+                        </div>
+                    </a>
+                    <a href="{{ route('report.penjualan.summary.non.ppn') }}" class="{{ request()->routeIs('report.penjualan.summary.non.ppn') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Penjualan &nbsp; Summary Non PPN
+                        </div>
+                    </a>
+                    <a href="{{ route('report.penjualan.summary.ppn') }}" class="{{ request()->routeIs('report.penjualan.summary.ppn') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Penjualan &nbsp; Summary + PPN
+                        </div>
+                    </a>
+                    <a href="{{ route('report.pembelian')}}" class="{{ request()->routeIs('report.pembelian') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Pembelian
+                        </div>
+                    </a>
+                    <a href="{{ route('report.pembelian.summary') }}" class="{{ request()->routeIs('report.pembelian.summary') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Pembelian Summary
+                        </div>
+                    </a>
+                    <a href="{{ route('report.piutang-bulanan','year='.\Carbon\Carbon::now()->year) }}" class="{{ request()->routeIs('report.piutang-bulanan') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Piutang Per-Bulan
+                        </div>
+                    </a>
+                    <a href="{{ route('report.piutang-mingguan','year='.\Carbon\Carbon::now()->year.'&month='.\Carbon\Carbon::now()->month) }}" class="{{ request()->routeIs('report.piutang-mingguan') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Piutang Per-Minggu
+                        </div>
+                    </a>
+                    <a href="{{ route('report.tagihan-penjualan')}}" class="{{ request()->routeIs('report.tagihan-penjualan') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Tagihan Penjualan
+                        </div>
+                    </a>
+                    <a href="{{ route('report.pelunasan.penjualan')}}" class="{{ request()->routeIs('report.tagihan-penjualan') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Laporan Pelunasan
+                        </div>
+                    </a>
+                    <a href="{{ route('report.pelunasan.penjualan.customer')}}" class="{{ request()->routeIs('report.tagihan-penjualan') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Laporan Pelunasan Customer
+                        </div>
+                    </a>
+                    <a href="{{ route('report.tagihan-pembelian') }}" class="{{ request()->routeIs('report.tagihan-pembelian') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Tagihan Pembelian
+                        </div>
+                    </a>
+                    <a href="{{ route('report.penjualan-barang') }}" class="{{ request()->routeIs('report.penjualan-barang') ? "sub-menu-act": '' }}">
+                        <div class="item-submenu">
+                        Penjualan Barang
+                        </div>
+                    </a>
+                </div>
             </div>
-        </div>
         @endif
+        
     </div>
     <div class="footer-sidebar">
         <div class="illustration">

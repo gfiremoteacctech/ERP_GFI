@@ -220,16 +220,19 @@ Route::group(['middleware' => ['logincek']], function(){
     Route::post('/post-data-suplier',[SuplierController::class, 'post_suplier'])->name('post-suplier');
     Route::post('/update-data-suplier/{id}',[SuplierController::class, 'updateSuplier'])->name('update-suplier');
     Route::delete('/hapus-data/{id}', [SuplierController::class, 'delete_data_sp'])->name('hapus-data');
+   
     // detail contact supllier
     Route::post('/post-contact', [SuplierController::class,'update_dataContact'])->name('upload-detail-contact');
     Route::get('/edit-contact-supplier',[SuplierController::class,'edit_contactSupplier'])->name('edit-contact-detail');
     Route::delete('/hapus-data-contact-detail/{id}', [SuplierController::class, 'delete_data_contact'])->name('hapus-data-detail-contact');
+    
     //product Suplier
     Route::get('create-product-supplier', [SuplierController::class, 'createProduct'])->name('create-product-suplier');
     Route::post('post-product-suplier', [SuplierController::class, 'PostProductSuplier'])->name('post-product-supplier');
     Route::get('edit-product-supplier/{id}', [SuplierController::class, 'updateProduct'])->name('edit-product-sp');
     Route::post('update-product-supplier/{id}', [SuplierController::class, 'UpdateProductSuplier'])->name('update-pro-sp');
     Route::get('delete-product-supplier/{id}', [SuplierController::class, 'delete_dataProduct'])->name('delete-pro-sp');
+    
     // delivery
     Route::get('/delivery',[DashboardController::class, 'delivery'])->name('delivery');
 
@@ -242,6 +245,7 @@ Route::group(['middleware' => ['logincek']], function(){
     Route::delete('/delete-customer/{id}',[CustomerController::class,'delete_data_customer'])->name('delete-customer');
     Route::post('/post-data-customer-insales',[CustomerController::class,'CreateCustomerInSales'])->name('post-data-customer-insales');
     Route::get('/customer-list', [CustomerController::class, 'getCustomerSalesFinance'])->name('get.customer.salesFinance');
+    
     // contact detail customer
     Route::post('/post-contact-customer',[CustomerController::class,'updateContactDetail'])->name('upload-customer-contact');
     Route::get('/edit-contact-customer',[CustomerController::class,'edit_contactCustomer'])->name('edit-customer-contact');
