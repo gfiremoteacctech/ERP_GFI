@@ -54,43 +54,68 @@ class salesController extends Controller
 
     
 
+       /**
+     * Main sales data handler - displays sales transactions based on user role and group membership
+     * 
+     * This method determines the appropriate data scope based on:
+     * - User's group membership (single/multiple groups)
+     * - User role (Finance users get broader access)
+     * - Whether user belongs to any group at all
+     * 
+     * @param Request $request HTTP request containing filters (date, payment type, search terms, etc.)
+     * @return \Illuminate\View\View Sales dashboard view with filtered data
+     */
     public function Sales(Request $request)
     {
         $admin = Auth()->user()->id;
         $memberToko = GroupMember::where('fid_user', $admin)->first();
 
+        // Handle users not assigned to any group (admin/super users)
         if (!$memberToko) {
             return $this->handleNoMemberToko($request);
         }
 
+        // Get payment methods available to user's group
         $metodeList = MetodePembayaran::where('fid_group', $memberToko->fid_group)
             ->where('deleted', 0)
-            ->orWhere('fid_group', 0)
+            ->orWhere('fid_group', 0)  // Include global payment methods
             ->orderBy('id', 'DESC')
             ->get();
 
         $multiGroupList = GroupMember::where('fid_user', $admin)->get();
         $role = Auth()->user()->role_admin->nama_role;
 
+        // Finance users or users with multiple group access get broader data scope
         if ($role == "Finance" || count($multiGroupList) > 1) {
             return $this->handleMultiGroup($request, $admin, $metodeList);
         }
 
+        // Regular users see only their single group's data
         return $this->handleSingleGroup($request, $memberToko, $metodeList);
     }
 
+    /**
+     * Handle users without group membership (admin/super users)
+     * These users can see all data across all groups with full filtering capabilities
+     * 
+     * @param Request $request HTTP request with filters
+     * @return \Illuminate\View\View Sales view with all groups data
+     */
     private function handleNoMemberToko($request)
     {
+        // Get all payment methods and groups for admin users
         $metodeList = MetodePembayaran::where('deleted', 0)->orderBy('id', 'DESC')->get();
         $listGroup = GroupToko::all();
 
         [$startDate, $endDate] = $this->getDateRange($request);
 
-        $sales = Penjualan::where('approval', '1')->where('batal', '0');
-        $aprovSO = Penjualan::where('approval', '0')->where('batal', '1');
-        $SOCencel = Penjualan::where('batal', '1')->where('approval', '1');
-        $RevisiSO = PengajuanKoreksiPenjualan::query();
+        // Initialize queries for different sales statuses
+        $sales = Penjualan::where('approval', '1')->where('batal', '0');        // Approved, not cancelled
+        $aprovSO = Penjualan::where('approval', '0')->where('batal', '1');      // Pending approval
+        $SOCencel = Penjualan::where('batal', '1')->where('approval', '1');     // Cancelled orders
+        $RevisiSO = PengajuanKoreksiPenjualan::query();                         // Revision requests
 
+        // Apply all filters to the queries
         $this->applyDateFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $startDate, $endDate);
         $this->applyPaymentFilter([$sales, $aprovSO, $SOCencel], $request);
         $this->applyGroupFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $request);
@@ -100,11 +125,22 @@ class salesController extends Controller
         return $this->buildResponse($sales, $aprovSO, $SOCencel, $RevisiSO, $metodeList, $listGroup);
     }
 
+    /**
+     * Handle Finance users or users with multiple group memberships
+     * These users can see data from all their assigned groups
+     * 
+     * @param Request $request HTTP request with filters
+     * @param int $admin User ID
+     * @param Collection $metodeList Available payment methods
+     * @return \Illuminate\View\View Sales view with multi-group data
+     */
     private function handleMultiGroup($request, $admin, $metodeList)
     {
+        // Get all groups this user belongs to
         $listGroupFinance = GroupMember::where('fid_user', $admin)->pluck('fid_group');
         $listGroup = GroupToko::whereIn('id', $listGroupFinance)->get();
 
+        // Initialize queries scoped to user's groups
         $sales = Penjualan::whereIn('fid_group', $listGroupFinance)->where('approval', '1')->where('batal', '0');
         $aprovSO = Penjualan::whereIn('fid_group', $listGroupFinance)->where('approval', '0')->where('batal', '1');
         $SOCencel = Penjualan::whereIn('fid_group', $listGroupFinance)->where('batal', '1')->where('approval', '1');
@@ -112,6 +148,7 @@ class salesController extends Controller
 
         [$startDate, $endDate] = $this->getDateRange($request);
 
+        // Apply filters with group context
         $this->applyDateFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $startDate, $endDate);
         $this->applyPaymentFilter([$sales, $aprovSO, $SOCencel], $request);
         $this->applyGroupFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $request, $listGroupFinance);
@@ -121,8 +158,18 @@ class salesController extends Controller
         return $this->buildResponse($sales, $aprovSO, $SOCencel, $RevisiSO, $metodeList, $listGroup);
     }
 
+    /**
+     * Handle regular users with single group membership
+     * These users can only see data from their assigned group
+     * 
+     * @param Request $request HTTP request with filters
+     * @param GroupMember $memberToko User's group membership record
+     * @param Collection $metodeList Available payment methods
+     * @return \Illuminate\View\View Sales view with single group data
+     */
     private function handleSingleGroup($request, $memberToko, $metodeList)
     {
+        // Initialize queries scoped to user's single group
         $sales = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '1')->where('batal', '0');
         $aprovSO = Penjualan::where('fid_group', $memberToko->fid_group)->where('approval', '0')->where('batal', '1');
         $SOCencel = Penjualan::where('fid_group', $memberToko->fid_group)->where('batal', '1')->where('approval', '1');
@@ -130,31 +177,49 @@ class salesController extends Controller
 
         [$startDate, $endDate] = $this->getDateRange($request);
 
+        // Apply filters (note: uses single group search filter)
         $this->applyDateFilter([$sales, $aprovSO, $SOCencel, $RevisiSO], $startDate, $endDate);
-        $this->applyPaymentFilter([$sales], $request);
+        $this->applyPaymentFilter([$sales], $request);  // Only apply to main sales query
         $this->applySearchFilterSingle([$sales, $aprovSO, $SOCencel, $RevisiSO], $request, $memberToko->fid_group);
         $this->applySorting($sales, $request);
 
         return $this->buildResponse($sales, $aprovSO, $SOCencel, $RevisiSO, $metodeList);
     }
 
+    /**
+     * Extract date range from request parameters
+     * Checks multiple possible date field names and returns start/end dates
+     * 
+     * @param Request $request HTTP request
+     * @return array [startDate, endDate] - defaults to current year if no dates provided
+     */
     private function getDateRange($request)
     {
+        // Check for various date period parameters
         $periodeFields = ['periode', 'periode_appSo', 'periode_so_cencle', 'periode_so_revisi'];
 
         foreach ($periodeFields as $field) {
             if ($request->has($field)) {
+                // Expected format: "YYYY-MM-DD / YYYY-MM-DD"
                 $periode = explode(" / ", $request->$field);
                 return [$periode[0], $periode[1]];
             }
         }
 
+        // Default to current year if no date filter provided
         $startDate = \Carbon\Carbon::now()->startOfYear()->toDateString();
         $endDate = \Carbon\Carbon::now()->endOfYear()->toDateString();
 
         return [$startDate, $endDate];
     }
 
+    /**
+     * Apply date range filter to multiple query builders
+     * 
+     * @param array $queries Array of Eloquent query builders
+     * @param string $startDate Start date (YYYY-MM-DD)
+     * @param string $endDate End date (YYYY-MM-DD)
+     */
     private function applyDateFilter($queries, $startDate, $endDate)
     {
         foreach ($queries as $query) {
@@ -162,35 +227,56 @@ class salesController extends Controller
         }
     }
 
+    /**
+     * Apply payment status filter to queries
+     * Maps numeric payment type to status strings
+     * 
+     * @param array $queries Array of query builders [sales, aprovSO, SOCancel]
+     * @param Request $request HTTP request containing jenis_pembayaran parameter
+     */
     private function applyPaymentFilter($queries, $request)
     {
         if (!$request->has('jenis_pembayaran')) return;
 
+        // Map payment type numbers to status strings
         $statusMap = [
-            1 => 'Belum dibayar',
-            2 => 'Kurang bayar',
-            3 => 'Lunas ( Menunggu Verifikasi )',
-            4 => 'Lunas'
+            1 => 'Belum dibayar',                    // Unpaid
+            2 => 'Kurang bayar',                     // Partially paid
+            3 => 'Lunas ( Menunggu Verifikasi )',    // Paid (awaiting verification)
+            4 => 'Lunas'                             // Fully paid
         ];
 
         if (isset($statusMap[$request->jenis_pembayaran])) {
+            // Apply selected status to main sales query
             $queries[0]->where('status', $statusMap[$request->jenis_pembayaran]);
+            
+            // For pending/cancelled orders, default to unpaid status
             if (count($queries) > 1) {
-                $queries[1]->where('status', 'Belum dibayar');
-                $queries[2]->where('status', 'Belum dibayar');
+                $queries[1]->where('status', 'Belum dibayar');  // Pending approvals
+                $queries[2]->where('status', 'Belum dibayar');  // Cancelled orders
             }
         }
     }
 
+    /**
+     * Apply group/store filter to queries
+     * Allows filtering by specific group or excluding certain groups
+     * 
+     * @param array $queries Array of query builders
+     * @param Request $request HTTP request containing group_toko parameter
+     * @param array|null $listGroupFinance Optional list of allowed groups for user
+     */
     private function applyGroupFilter($queries, $request, $listGroupFinance = null)
     {
         if (!$request->has('group_toko')) return;
 
         if ($request->group_toko !== '0') {
+            // Filter by specific group
             foreach ($queries as $query) {
                 $query->where('fid_group', $request->group_toko);
             }
         } else {
+            // Exclude group 2 (possibly internal/test group)
             foreach ($queries as $query) {
                 $query->whereNot('fid_group', 2);
             }

@@ -91,4 +91,8 @@ class Penjualan extends Model
     public function Penjualan_dikoreksi(){
        return $this->hasMany(PenjualanDikoreksi::class, 'fid_penjualan', 'id');
     }
+
+    public function PembelianRef(){
+        return $this->hasMany(Pembelian::class, 'referensi_so', 'id');
+    }
 }

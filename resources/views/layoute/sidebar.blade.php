@@ -23,6 +23,7 @@
         </div>
     </div>
     <div class="main-sidebar">
+        {{-- for marketing --}}
         @if (Auth()->user()->role_admin->nama_role == 'Marketing')
             <div class="list-item dashboard {{ request()->routeIs('dashboard') ? 'menu-active': '' }}">
                 <a href="{{ route('dashboard') }}">
@@ -99,7 +100,9 @@
                     <span class="name-item">Metode Pembayaran</span>
                 </a>
             </div>
-		@elseif(Auth()->user()->role_admin->nama_role == 'Store Manager')
+		
+        {{-- for stor manager --}}
+        @elseif(Auth()->user()->role_admin->nama_role == 'Store Manager')
             <div class="list-item dashboard  {{ request()->routeIs('dashboard') ? 'menu-active': '' }}">
                 <a href="{{ route('dashboard') }}">
                     <span class="icon-box">
@@ -217,6 +220,8 @@
                     <span class="name-item">Metode Pembayaran</span>
                 </a>
             </div>
+
+            {{-- for PIC --}}
         @elseif(Auth()->user()->role_admin->nama_role == 'PIC')
             <div class="list-item dashboard {{ request()->routeIs('dashboard') ? 'menu-active': '' }}">
                 <a href="{{ route('dashboard') }}">
@@ -319,6 +324,8 @@
                     <span class="name-item">Metode Pembayaran</span>
                 </a>
             </div>
+
+            {{-- for Finance --}}
         @elseif(Auth()->user()->role_admin->nama_role == 'Finance')
             <div class="list-item dashboard {{ request()->routeIs('dashboard') ? 'menu-active': '' }}">
                 <a href="{{ route('dashboard') }}">
@@ -441,6 +448,7 @@
                 </div>
             </div>
         @else
+
             <div class="list-item dashboard {{ request()->routeIs('dashboard') ? 'menu-active': '' }}">
                 <a href="{{ route('dashboard') }}">
                     <span class="icon-box">
@@ -449,6 +457,8 @@
                     <span class="name-item">Dasbor</span>
                 </a>
             </div>
+
+            {{-- for finance pajak --}}
             @if(Auth()->user()->role_admin->nama_role !== 'Perpajakan')
                 <div class="dropdown" id="drdw">
                     <div class="list-item">
@@ -604,6 +614,12 @@
             <a href="{{ route('request.faktur') }}">
                 <img src="{{ asset('Assets/icon/icon_faktur_.png') }}" alt="" class="icon-nan">
                 <span class="name-item">Permintaan Faktur Pajak</span>
+            </a>
+        </div>
+        <div class="list-item {{ request()->routeIs('data.barang.custom') ? 'menu-active': '' }}">
+            <a href="{{ route('data.barang.custom') }}">
+                <img src="{{ asset('Assets/icon/icon_faktur_.png') }}" alt="" class="icon-nan">
+                <span class="name-item">Pembelian dari GFI</span>
             </a>
         </div>
         @endif

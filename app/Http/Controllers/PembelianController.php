@@ -41,9 +41,9 @@ class PembelianController extends Controller
         ->first();
 
         $memberToko = GroupMember::where('fid_user', $admin)->first();
-        if($memberToko->fid_group == 2){
-            // dd(Session);
-        }
+        // if($memberToko->fid_group == 2){
+        //     // dd(Session);
+        // }
 		$metodeList = MetodePembayaranPembelian::orderBy('id', 'DESC')->get();
         if($memberToko){
 			
@@ -563,7 +563,7 @@ class PembelianController extends Controller
         $admin = Auth()->user()->id;
         $pembelian = $request->pembelian;
         $pembayaran =  DetailPembayaranPembelian::where('fid_pembelian', $pembelian)->get();
-    //    $adminName =  DetailPembayaran::where('fid_penjualan', $sales)->get();
+        //    $adminName =  DetailPembayaran::where('fid_penjualan', $sales)->get();
 		$tx = Pembelian::where('id', $pembelian)->first();
 		$totalTx = $tx->grand_total;
 		$totalBayar = 0;
@@ -677,4 +677,123 @@ class PembelianController extends Controller
         ]);
     }
 
+
+    /**
+     * Display custom GFI purchases with filtering capabilities
+     * Filters: group, no_faktur, date range, customer search
+     * 
+     * @param Request $request HTTP request with filter parameters
+     * @return \Illuminate\View\View Purchase view with filtered custom products
+     */
+    public function PembelianCustomGFI(Request $request)
+    {
+        $listGroup = GroupToko::all();
+        
+        // Base query for custom products
+        $product = DetailPembelian::with([
+            'productInfo:id,nama_barang,harga_beli',
+            'pembelian:id,no_faktur,fid_supplier,referensi_so,fid_group',
+            'pembelian.referensiSO:id,no_faktur,tanggal,fid_customer',
+            'pembelian.referensiSO.customer:id,nama_customer',
+            'pembelian.groupToko:id,nama_toko',
+            'jenis:id,nama_jenis'
+        ])->whereHas('jenis', function($query) {
+            $query->where('nama_jenis', 'like', '%Custom%');
+        });
+
+        // Apply filters
+        $this->applyPurchaseFilters($product, $request);
+        
+        $product = $product->paginate(30)->withQueryString();
+
+        return view('dashboard.purchase.Purchase_Customer', compact('product', 'listGroup'));
+    }
+
+    /**
+     * Apply all filters to the purchase query
+     * 
+     * @param \Illuminate\Database\Eloquent\Builder $query
+     * @param Request $request
+     */
+    private function applyPurchaseFilters($query, $request)
+    {
+        $this->applyGroupFilter($query, $request);
+        $this->applyDateFilter($query, $request);
+        $this->applyNoFakturFilter($query, $request);
+        $this->applyCustomerFilter($query, $request);
+    }
+
+    /**
+     * Filter by group/store
+     * 
+     * @param \Illuminate\Database\Eloquent\Builder $query
+     * @param Request $request
+     */
+    private function applyGroupFilter($query, $request)
+    {
+        if ($request->has('group_toko') && $request->group_toko != '') {
+            $query->whereHas('pembelian', function($q) use ($request) {
+                $q->where('fid_group', $request->group_toko);
+            });
+        }
+    }
+
+    /**
+     * Filter by date range
+     * 
+     * @param \Illuminate\Database\Eloquent\Builder $query
+     * @param Request $request
+     */
+    private function applyDateFilter($query, $request)
+    {
+        if ($request->has('tanggal') && $request->tanggal != '') {
+            $dates = explode(' / ', $request->tanggal);
+            if (count($dates) == 2) {
+                $startDate = $dates[0];
+                $endDate = $dates[1];
+                
+                $query->whereHas('pembelian.referensiSO', function($q) use ($startDate, $endDate) {
+                    $q->where('tanggal', '>=', $startDate)
+                      ->where('tanggal', '<=', $endDate);
+                });
+            }
+        }
+    }
+
+    /**
+     * Filter by invoice number (no_faktur)
+     * 
+     * @param \Illuminate\Database\Eloquent\Builder $query
+     * @param Request $request
+     */
+    private function applyNoFakturFilter($query, $request)
+    {
+        if ($request->has('no_faktur') && $request->no_faktur != '') {
+            $query->where(function($q) use ($request) {
+                // Search in purchase no_faktur
+                $q->whereHas('pembelian', function($subQ) use ($request) {
+                    $subQ->where('no_faktur', 'LIKE', '%' . $request->no_faktur . '%');
+                })
+                // Or search in SO no_faktur
+                ->orWhereHas('pembelian.referensiSO', function($subQ) use ($request) {
+                    $subQ->where('no_faktur', 'LIKE', '%' . $request->no_faktur . '%');
+                });
+            });
+        }
+    }
+
+    /**
+     * Filter by customer name
+     * 
+     * @param \Illuminate\Database\Eloquent\Builder $query
+     * @param Request $request
+     */
+    private function applyCustomerFilter($query, $request)
+    {
+        if ($request->has('customer') && $request->customer != '') {
+            $query->whereHas('pembelian.referensiSO.customer', function($q) use ($request) {
+                $q->where('nama_customer', 'LIKE', '%' . $request->customer . '%');
+            });
+        }
+    }
 }

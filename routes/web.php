@@ -352,6 +352,10 @@ Route::group(['middleware' => ['logincek']], function(){
     Route::get('/get-data-customer', [FakturPajakController::class, 'getDetailCustomer'])->name('getCustomer');
     Route::get('/edit-item-faktur-pajak/{id}', [FakturPajakController::class, 'editItemFaktur'])->name('faktur.edit-items');
     Route::post('/post-data-update-faktur-pajak',[FakturPajakController::class, 'postUpdateFakturItem'])->name('faktur.update-items');
+    
+
+    //  barang custom
+    Route::get('/data-barang-custom', [PembelianController::class, 'PembelianCustomGFI'])->name('data.barang.custom');
 
 
 });

@@ -29,8 +29,12 @@ class GroupToko extends Model
     public function group_member(){
         return $this->hasMany(GroupMember::class,'fid_group', 'id');
     }
+
     public function penjualan(){
         return $this->hasMany(penjualan::class,'fid_group', 'id');
+    }
+    public function pembelian(){
+        return $this->hasMany(pembelian::class, 'fid_group', 'id');
     }
     public function group_faktur(){
         return $this->hasMany(Faktur_pajak::class, 'fid_group', 'id');
