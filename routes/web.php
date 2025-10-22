@@ -360,6 +360,7 @@ Route::group(['middleware' => ['logincek']], function(){
 
     //  barang custom
     Route::get('/data-barang-custom', [PembelianController::class, 'PembelianCustomGFI'])->name('data.barang.custom');
+    Route::post('/update-harga-pembelian', [PembelianController::class, 'updateHargaPembelian'])->name('update.barang.custom');
 
 
 });

@@ -450,6 +450,8 @@
                     <label for="payment_off">Sembunyikan Semua</label></br>
                     <input class="payment-selector" type="radio" name="payment_stat" id="payment_off_2" value="3">
                     <label for="payment_off_2">Sembunyikan sudah Dibayar</label></br> 
+                    <input class="payment-selector" type="radio" name="hidde_rek" id="hidde_rek" value="4">
+                    <label for="hidde_rek">Sembunyikan Rekening Pembayaran</label></br> 
                 </div> 
                 <div class="alamat-set">
                     <p>Alamat Customer :</p>
@@ -1047,6 +1049,15 @@
                 if(value){
                     $('.payment-block.status-pembayaran').hide();
                     $('.sisa-pembayaran').parents('.status-pembayaran').show();
+                }
+            })
+            $('#hidde_rek').on('click', function(e){
+                var value = $(this).prop('checked');
+                
+                if(value){
+                    $('.note-container .rekening').hide();
+                    $('.note-container .rekening-ppn').hide();
+                    // $('.sisa-pembayaran').parents('.status-pembayaran').show();
                 }
             })
             

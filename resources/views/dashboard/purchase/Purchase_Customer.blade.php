@@ -77,7 +77,7 @@
                                 <td class="body-row"> {{ $body->keterangan }}</td>
                                 <td class="body-row">
                                      {{-- {{ $body->productInfo->harga_beli }} --}}
-                                     Rp. </span><input class="nominal-modal" value="{{ $body->productInfo->harga_beli }}" placeholder="0"/>
+                                     Rp. </span><input class="nominal-modal" value="{{ $body->harga_satuan }}" placeholder="0"/>
                                 </td>
                                 <td class="body-row"> {{ $body->jumlah }}</td>
                                 <td class="body-row"> 
@@ -85,7 +85,7 @@
                                 </td>
                                 <td class="body-row">
                                     <div class="action-btn">
-                                        <div class="update-row" data-id="{{$body->productInfo->id}}"> Update </div>
+                                        <div class="update-row" data-id="{{$body->id}}"> Update </div>
                                     </div>
                                 </td>
                             </tr>
@@ -155,7 +155,7 @@
 		})
 		
 		function postUpdateHarga(id, nominal, $row){
-		    let url ="{{route('product.update.harga-beli')}}";
+		    let url ="{{route('update.barang.custom')}}";
 		    let req = {};
 		    req['_token'] = "{{csrf_token()}}";
 		    req['id'] = id;

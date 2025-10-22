@@ -796,4 +796,37 @@ class PembelianController extends Controller
             });
         }
     }
+
+    public function updateHargaPembelian(Request $request){
+        $user = Auth()->user()->id;
+        
+	    $product = DetailPembelian::where('id', $request->id)->whereHas('jenis', function($query) {
+            $query->where('nama_jenis', 'like', '%Custom%');
+        })->first();
+
+        // dd($request->nominal);
+
+	    $product->harga_satuan = $request->nominal;
+        $product->total = $request->nominal * $product->jumlah;
+
+	    // dd($product->total);
+
+	    if($product->save()){
+	        $activity = new User_Log();
+            $activity->fid_user = $user;
+            $activity->log = "Mengupdate Harga beli ".$product->nama_barang;
+	        
+	        $activity->save();
+            return response()->json([
+                'status' => 200,
+                'message' => 'harga satuan barang pembelian custom berhasil di update',
+                'data' => $product
+            ]);
+        }else{
+            return response()->json([
+                'status' => 500,
+                'message' => 'gagal update harga satuan barang pembelian custom',
+            ]);
+        }
+    }
 }
